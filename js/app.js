@@ -1,7 +1,7 @@
 import {initializeApp} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
 import {getAuth,onAuthStateChanged,signInWithEmailAndPassword,signOut} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
 import {initializeFirestore,persistentLocalCache,persistentMultipleTabManager,doc,collection,setDoc,updateDoc,addDoc,onSnapshot,query,where,orderBy,limit,getDocs,getDoc,increment,writeBatch} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
-import {firebaseConfig,APP_VERSION} from './firebase-config.js?v=5';
+import {firebaseConfig,APP_VERSION} from './firebase-config.js?v=6';
 import {PHOTOS} from './photos.js?v=1';
 
 /* ================= helpers ================= */
@@ -40,6 +40,8 @@ if(configured){
 }
 const DEF_XC=['Charcoal','Vegetables / salad','Yogurt','Gas refill','Packing bags','Owner withdrawal','Staff advance / salary','Other'];
 const expCats=()=>{const l=(S.set&&S.set.expCats)||[];return l.length?l:DEF_XC};
+const xcRow=v=>`<div class="xcrow"><input class="xci" value="${esc(v)}" placeholder="Expense name, e.g. Rent" maxlength="40"><button class="btn sm" data-a="xcdel" aria-label="Remove row" title="Remove">✕</button></div>`;
+function xcAddAfter(row){const t=document.createElement('div');t.innerHTML=xcRow('');const n=t.firstElementChild;if(row)row.after(n);else $('#xcl').append(n);n.querySelector('input').focus()}
 const nTables=()=>Math.max(1,Math.min(200,+((S.set&&S.set.tables)||12)));
 const C=n=>collection(db,n),D=(n,id)=>doc(db,n,id);
 // Firestore cannot store nested arrays: bill lines are saved as objects and turned back into [id,name,rate,qty] when read.
@@ -166,8 +168,8 @@ const setupV=()=>`<div class="wrap auth" style="max-width:640px"><div class="car
 /* ---------- PIN login ---------- */
 function loginV(){
   const info={owner:['Only role that can change menu, rates and discounts','Daily, weekly, monthly, yearly sales','Item-wise report, cash and shifts','Void approvals, backups and settings'],cashier:['Makes bills: tap item, rate fills in','Takes payment now, or keeps dine-in bills pending','Cash in drawer, expenses, shift closing','Cannot change rates or give discounts']};
-  return `<section class="hero"><div class="wrap" style="grid-template-columns:minmax(0,1fr);padding-bottom:28px"><div><h1>${esc(shop().name)}</h1><p style="margin-bottom:0">Who is logging in?</p></div></div></section>
-  <main class="wrap"><div class="roles" style="margin-top:20px">${S.users.map(u=>`<button class="role" data-a="pick" data-u="${u.id}"><span class="k">${esc(ROLE[u.role]||u.role)}</span><b>${esc(u.name)}</b><ul>${(info[u.role]||[]).map(x=>`<li>${x}</li>`).join('')}</ul></button>`).join('')}</div>${installH()}</main>`;
+  return `<div class="lgbg"><section class="hero"><div class="wrap" style="grid-template-columns:minmax(0,1fr);padding-bottom:28px"><div><h1>${esc(shop().name)}</h1><p style="margin-bottom:0">Who is logging in?</p></div></div></section>
+  <main class="wrap"><div class="roles" style="margin-top:20px">${S.users.map(u=>`<button class="role" data-a="pick" data-u="${u.id}"><span class="k">${esc(ROLE[u.role]||u.role)}</span><b>${esc(u.name)}</b><ul>${(info[u.role]||[]).map(x=>`<li>${x}</li>`).join('')}</ul></button>`).join('')}</div>${installH()}</main></div>`;
 }
 function pinV(){const u=S.users.find(x=>x.id===loginU);return `<h3>${esc(u.name)} · ${esc(ROLE[u.role])}</h3><p class="muted">Enter your 4-digit PIN.</p><div class="dots">${[0,1,2,3].map(i=>`<i class="${i<pin.length?'f':''}"></i>`).join('')}</div><div class="pinpad">${['1','2','3','4','5','6','7','8','9','C','0','⌫'].map(k=>`<button data-a="key" data-k="${k}" aria-label="${k==='⌫'?'Delete':k==='C'?'Clear':k}">${k}</button>`).join('')}</div><div class="acts"><button class="btn" data-a="close">Cancel</button></div>`}
 
@@ -315,7 +317,7 @@ V.set=()=>{const sp=shop(),bk=(S.set.backup||{}),urls=bk.urls||['',''],q=ls.get(
   <p class="muted" style="margin-top:10px">Backup key (paste this into the backup script): <b>${esc(bk.key||'')}</b></p>
   <p>${q?`<span class="chip warn">${q} records waiting to upload</span>`:'<span class="ok-line">All records backed up from this device</span>'}${S.backupErr?` <small class="muted">Last error: ${esc(S.backupErr)}</small>`:''}</p>
   <div class="acts"><button class="btn" data-a="bktest">Send test</button><button class="btn" data-a="bkfull">Full backup now</button><button class="btn p" data-a="bksave">Save backup links</button></div></div>
-  <div class="card" style="margin-bottom:16px"><h3>Expense heads</h3><p class="muted">These names show in the cashier's "For" list. Write one name per line, for example Owner withdrawal, Staff advance, Rent, Electricity bill.</p><textarea id="sxc" rows="7" style="width:100%;font:inherit;padding:10px;border-radius:10px;border:1px solid var(--line)">${esc(expCats().join('\n'))}</textarea><div class="acts"><button class="btn p" data-a="xcsave">Save expense heads</button></div></div>
+  <div class="card" style="margin-bottom:16px"><h3>Expense heads</h3><p class="muted">These names show in the cashier's "For" list. Type a name in each row. Press Enter to add a new row, or ✕ to remove one.</p><div id="xcl" class="xcl">${expCats().map(xcRow).join('')}</div><div class="acts" style="justify-content:space-between"><button class="btn" data-a="xcadd">+ Add row</button><button class="btn p" data-a="xcsave">Save expense heads</button></div></div>
   <div class="two"><div class="card"><h3>Cashier limits and tables</h3><p class="muted">The cashier cannot give discounts. Any discount needs your PIN at the time of payment.</p><label for="se">Maximum per expense entry (Rs)</label><input id="se" type="number" inputmode="numeric" value="${S.set.exp}"><label for="stb">Number of dine-in tables</label><input id="stb" type="number" inputmode="numeric" min="1" max="200" value="${nTables()}"><div class="acts"><button class="btn p" data-a="ssave">Save</button></div></div>
   <div class="card"><h3>Users and PINs</h3><table><tbody>${S.users.map(u=>`<tr><td><input data-un="${u.id}" value="${esc(u.name)}" aria-label="Name"><small class="muted">${esc(ROLE[u.role])}</small></td><td style="width:35%"><input data-pin="${u.id}" value="${esc(u.pin)}" inputmode="numeric" maxlength="4" aria-label="PIN"></td></tr>`).join('')}</tbody></table><div class="acts"><button class="btn p" data-a="psave">Save users</button></div></div></div>
   <div class="card" style="margin-top:16px"><h3>This device</h3><p class="muted">Signed in as ${esc(auth.currentUser.email)}. Sign out only if this device will no longer be used for the shop.</p>${installH()}<div class="acts"><button class="btn" data-a="devout">Sign out this device</button></div></div>`};
@@ -401,7 +403,9 @@ const A={
     if(!m)w(addDoc(C('menu'),{...data,o:S.menu.length}));else{w(updateDoc(D('menu',m.id),data));if(m.price!==p)w(addDoc(C('rlog'),{t:Date.now(),name:n,from:m.price,to:p,by:me.name}))}
     closeM();toast('Menu updated')},
   shsave:()=>{const n=$('#shn').value.trim();if(!n)return toast('Enter the shop name');w(updateDoc(D('settings','app'),{shop:{name:n,tag:$('#sht').value.trim(),addr:$('#sha').value.trim(),wa:$('#shw').value.trim()}}));toast('Shop details saved')},
-  xcsave:()=>{const l=[...new Set($('#sxc').value.split('\n').map(x=>x.trim()).filter(Boolean))].slice(0,60);if(!l.length)return toast('Write at least one name');w(updateDoc(D('settings','app'),{expCats:l}));toast('Expense heads saved')},
+  xcadd:()=>xcAddAfter(null),
+  xcdel:(d,el)=>{const r=el.closest('.xcrow');if(document.querySelectorAll('.xcrow').length>1)r.remove();else r.querySelector('input').value=''},
+  xcsave:()=>{const l=[...new Set([...document.querySelectorAll('.xci')].map(x=>x.value.trim()).filter(Boolean))].slice(0,60);if(!l.length)return toast('Write at least one name');w(updateDoc(D('settings','app'),{expCats:l}));toast('Expense heads saved')},
   xxlsx:async()=>{try{const l=(xl||[]).filter(e=>xh==='all'||e.note===xh);if(!l.length)return toast('Nothing to download');toast('Preparing Excel...');const X=await ensureXLSX();const wb=X.utils.book_new();
     X.utils.book_append_sheet(wb,X.utils.json_to_sheet(l.map(e=>({date:dk(e.t),time:tm(e.t),head:e.note,details:e.det||'',entered_by:e.user||'',amount:e.amt}))),'Expenses');
     X.writeFile(wb,`${shop().name.replace(/[^\w]+/g,'-')}-expenses-${xf}-to-${xt}.xlsx`)}catch(e){logErr(e,'xxlsx');toast('Excel download failed')}},
@@ -436,7 +440,7 @@ document.addEventListener('input',e=>{const id=e.target.id;
   else if(id==='cc'){const s=shStats(openShift()),v=e.target.value,box=$('#cdiff');if(v===''){box.hidden=true;return}const d=+v-s.expected;box.hidden=false;box.innerHTML=`<div class="big"><span>Difference</span><b class="${d===0?'diff-ok':'diff-bad'}">${d===0?'Matched':(d>0?'Over ':'Short ')+rs(Math.abs(d))}</b></div>`}});
 document.addEventListener('change',e=>{const id=e.target.id;
   if(id==='pm'&&payId)updPay();else if(id==='bd'){bd=e.target.value||bd;dayBillsKey='';render()}else if(id==='bs'){bs=e.target.value;render()}else if(id==='xf'||id==='xt'){if(id==='xf')xf=e.target.value||xf;else xt=e.target.value||xt;if(xf>xt){const t=xf;xf=xt;xt=t}render()}else if(id==='xh'){xh=e.target.value;render()}else if(id==='mc'){$('#mc2').hidden=e.target.value!=='__new'}});
-document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('#modal').hidden){closeM();render()}if(mode==='pin'&&/^\d$/.test(e.key))A.key({k:e.key});if(mode==='pin'&&e.key==='Backspace')A.key({k:'⌫'})});
+document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.classList&&e.target.classList.contains('xci')){e.preventDefault();xcAddAfter(e.target.closest('.xcrow'));return}if(e.key==='Escape'&&!$('#modal').hidden){closeM();render()}if(mode==='pin'&&/^\d$/.test(e.key))A.key({k:e.key});if(mode==='pin'&&e.key==='Backspace')A.key({k:'⌫'})});
 const net=()=>{$('#offline').hidden=navigator.onLine};addEventListener('online',net);addEventListener('offline',net);net();
 
 /* ---------- boot ---------- */

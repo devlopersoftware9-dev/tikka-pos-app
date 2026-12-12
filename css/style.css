@@ -180,3 +180,13 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
 .loading{padding:40px 0;color:var(--mute)}
 .ok-line{color:var(--up);font-weight:600}
 .grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}
+
+/* expense head rows */
+.xcl{display:grid;gap:8px;margin-top:8px}
+.xcrow{display:flex;gap:8px;align-items:center}
+.xcrow input{flex:1;margin:0}
+.xcrow .btn{flex:none;min-width:44px}
+/* login page photo background (soft, so the cards stay in front) */
+.lgbg{min-height:100vh;min-height:100dvh;background-image:linear-gradient(color-mix(in srgb,var(--bg) 82%,transparent),color-mix(in srgb,var(--bg) 90%,transparent)),url('https://images.unsplash.com/photo-1765036741158-5a1698974257?w=2400&q=80&auto=format&fit=crop');background-size:cover;background-position:center;background-attachment:fixed}
+.lgbg .role{box-shadow:0 10px 30px rgba(0,0,0,.12)}
+.lgbg .inst{backdrop-filter:blur(6px)}
