@@ -1,0 +1,15 @@
+{
+  "name": "Tikka POS",
+  "short_name": "Tikka POS",
+  "description": "Billing, cash and sales reports for the shop",
+  "start_url": "./?source=app",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0b2a2d",
+  "theme_color": "#0e7c86",
+  "icons": [
+    {"src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable"},
+    {"src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable"}
+  ]
+}

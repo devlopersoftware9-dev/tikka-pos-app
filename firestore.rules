@@ -1,0 +1,16 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{db}/documents {
+    function signedIn() { return request.auth != null; }
+    // Shop data: only the signed-in shop account can read/write. Money records can never be deleted.
+    match /{col}/{id} {
+      allow read: if signedIn();
+      allow create, update: if signedIn() && col != 'errors';
+      allow delete: if signedIn() && !(col in ['bills','exps','shifts','days','errors','settings','users']);
+    }
+    match /errors/{id} {
+      allow create: if signedIn();
+      allow read: if signedIn();
+    }
+  }
+}
