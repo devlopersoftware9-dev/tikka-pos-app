@@ -1,7 +1,7 @@
 import {initializeApp} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
 import {getAuth,onAuthStateChanged,signInWithEmailAndPassword,signOut} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
-import {initializeFirestore,persistentLocalCache,persistentMultipleTabManager,doc,collection,setDoc,updateDoc,addDoc,onSnapshot,query,where,orderBy,limit,getDocs,getDoc,increment,writeBatch} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
-import {firebaseConfig,APP_VERSION} from './firebase-config.js?v=8';
+import {initializeFirestore,persistentLocalCache,persistentMultipleTabManager,doc,collection,setDoc,updateDoc,addDoc,onSnapshot,query,where,orderBy,limit,getDocs,getDoc,increment,writeBatch,Timestamp} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
+import {firebaseConfig,APP_VERSION} from './firebase-config.js?v=9';
 import {PHOTOS} from './photos.js?v=1';
 
 /* ================= helpers ================= */
@@ -47,6 +47,23 @@ const DEF_XC=['Charcoal','Vegetables / salad','Yogurt','Gas refill','Packing bag
 const expCats=()=>{const l=(S.set&&S.set.expCats)||[];return l.length?l:DEF_XC};
 const xcRow=v=>`<div class="xcrow"><input class="xci" value="${esc(v)}" placeholder="Expense name, e.g. Rent" maxlength="40"><button class="btn sm" data-a="xcdel" aria-label="Remove row" title="Remove">✕</button></div>`;
 function xcAddAfter(row){const t=document.createElement('div');t.innerHTML=xcRow('');const n=t.firstElementChild;if(row)row.after(n);else $('#xcl').append(n);n.querySelector('input').focus()}
+/* ---------- developer-only tools (open the link with ?dev) ---------- */
+const DEV=/[?&]dev\b/.test(location.search);
+const sha=async t=>[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(t)))].map(b=>b.toString(16).padStart(2,'0')).join('');
+let devOk=false;
+const WIPE=['bills','exps','shifts','days','reqs','errors','rlog'];
+async function devPanel(){const s=await getDoc(D('settings','dev'));const h=s.exists()&&s.data().h;
+  if(!h)return modal(`<h3>Set developer code</h3><p class="muted">Only you will use this code. It is not shown to the owner or cashier.</p><label for="dv1">New developer code (6+ characters)</label><input id="dv1" type="password"><label for="dv2">Type it again</label><input id="dv2" type="password"><div class="acts"><button class="btn" data-a="close">Cancel</button><button class="btn p" data-a="devset">Save code</button></div>`);
+  if(!devOk)return modal(`<h3>Developer tools</h3><label for="dv1">Developer code</label><input id="dv1" type="password"><div class="acts"><button class="btn" data-a="close">Cancel</button><button class="btn p" data-a="devin">Open</button></div>`);
+  const n=await Promise.all(WIPE.map(c=>getDocs(C(c)).then(x=>x.size).catch(()=>0)));
+  modal(`<h3>Clear test data</h3><p class="muted">This permanently deletes all bills, expenses, shifts, daily totals, void requests, error logs and rate-change history. Shop name, menu and rates, users and PINs, and settings are kept. The business date is reset to today.</p><div class="sum">${WIPE.map((c,i)=>`<div><span>${c}</span><b>${n[i]}</b></div>`).join('')}</div><label for="dv3">Type DELETE to confirm</label><input id="dv3" autocomplete="off"><div class="acts"><button class="btn" data-a="close">Cancel</button><button class="btn dn" data-a="devwipe" style="background:#c0392b;color:#fff">Delete all test data</button></div>`)}
+async function devWipe(){toast('Deleting test data...');
+  await setDoc(D('settings','dev'),{wipeUntil:Timestamp.fromMillis(Date.now()+10*60e3)},{merge:true});
+  let total=0;for(const c of WIPE){const snap=await getDocs(C(c));for(let i=0;i<snap.docs.length;i+=400){const b=writeBatch(db);snap.docs.slice(i,i+400).forEach(d=>b.delete(d.ref));await b.commit();total+=Math.min(400,snap.docs.length-i)}}
+  await updateDoc(D('settings','app'),{bizDate:dk(Date.now()),bizLog:null});
+  await setDoc(D('settings','dev'),{wipeUntil:Timestamp.fromMillis(0),lastWipe:Date.now(),lastWipeCount:total},{merge:true});
+  try{localStorage.removeItem(BQ)}catch(e){}
+  S.bills={};S.days={};S.dayLoaded={};closeM();toast(`Done. ${total} test records deleted.`);setTimeout(()=>location.replace(location.pathname),1500)}
 const nTables=()=>Math.max(1,Math.min(200,+((S.set&&S.set.tables)||12)));
 const C=n=>collection(db,n),D=(n,id)=>doc(db,n,id);
 // Firestore cannot store nested arrays: bill lines are saved as objects and turned back into [id,name,rate,qty] when read.
@@ -174,7 +191,7 @@ const setupV=()=>`<div class="wrap auth" style="max-width:640px"><div class="car
 function loginV(){
   const info={owner:['Only role that can change menu, rates and discounts','Daily, weekly, monthly, yearly sales','Item-wise report, cash and shifts','Void approvals, backups and settings'],cashier:['Makes bills: tap item, rate fills in','Takes payment now, or keeps dine-in bills pending','Cash in drawer, expenses, shift closing','Cannot change rates or give discounts']};
   return `<div class="lgbg"><section class="hero"><div class="wrap" style="grid-template-columns:minmax(0,1fr);padding-bottom:28px"><div><h1>${esc(shop().name)}</h1><p style="margin-bottom:0">Who is logging in?</p></div></div></section>
-  <main class="wrap"><div class="roles" style="margin-top:20px">${S.users.map(u=>`<button class="role" data-a="pick" data-u="${u.id}"><span class="k">${esc(ROLE[u.role]||u.role)}</span><b>${esc(u.name)}</b><ul>${(info[u.role]||[]).map(x=>`<li>${x}</li>`).join('')}</ul></button>`).join('')}</div>${installH()}</main></div>`;
+  <main class="wrap"><div class="roles" style="margin-top:20px">${S.users.map(u=>`<button class="role" data-a="pick" data-u="${u.id}"><span class="k">${esc(ROLE[u.role]||u.role)}</span><b>${esc(u.name)}</b><ul>${(info[u.role]||[]).map(x=>`<li>${x}</li>`).join('')}</ul></button>`).join('')}</div>${installH()}${DEV?'<div class="inst" style="margin-top:12px"><span>Developer tools</span><button class="btn" data-a="devopen">Open</button></div>':''}</main></div>`;
 }
 function pinV(){const u=S.users.find(x=>x.id===loginU);return `<h3>${esc(u.name)} · ${esc(ROLE[u.role])}</h3><p class="muted">Enter your 4-digit PIN.</p><div class="dots">${[0,1,2,3].map(i=>`<i class="${i<pin.length?'f':''}"></i>`).join('')}</div><div class="pinpad">${['1','2','3','4','5','6','7','8','9','C','0','⌫'].map(k=>`<button data-a="key" data-k="${k}" aria-label="${k==='⌫'?'Delete':k==='C'?'Clear':k}">${k}</button>`).join('')}</div><div class="acts"><button class="btn" data-a="close">Cancel</button></div>`}
 
@@ -410,6 +427,10 @@ const A={
     closeM();toast('Menu updated')},
   shsave:()=>{const n=$('#shn').value.trim();if(!n)return toast('Enter the shop name');w(updateDoc(D('settings','app'),{shop:{name:n,tag:$('#sht').value.trim(),addr:$('#sha').value.trim(),wa:$('#shw').value.trim()}}));toast('Shop details saved')},
   bdset:()=>{const v=$('#sbd').value;if(!/^\d{4}-\d\d-\d\d$/.test(v))return toast('Pick a date');if(v===today)return toast('This is already the business date');w(updateDoc(D('settings','app'),{bizDate:v,bizLog:{from:today,to:v,by:me.name,t:Date.now(),why:'set by owner'}}));toast(`Business date set to ${dl(parseDay(v))}`)},
+  devopen:()=>devPanel(),
+  devset:async()=>{const a=$('#dv1').value,b=$('#dv2').value;if(a.length<6)return toast('Use at least 6 characters');if(a!==b)return toast('The two codes do not match');await setDoc(D('settings','dev'),{h:await sha('tikka-dev:'+a)},{merge:true});devOk=true;toast('Developer code saved');devPanel()},
+  devin:async()=>{const s=await getDoc(D('settings','dev'));if(s.exists()&&s.data().h===await sha('tikka-dev:'+$('#dv1').value)){devOk=true;devPanel()}else toast('Wrong developer code')},
+  devwipe:async()=>{if(!devOk)return;if($('#dv3').value.trim()!=='DELETE')return toast('Type DELETE to confirm');try{await devWipe()}catch(e){logErr(e,'devwipe');toast('Could not delete: '+(e.code||e.message))}},
   xcadd:()=>xcAddAfter(null),
   xcdel:(d,el)=>{const r=el.closest('.xcrow');if(document.querySelectorAll('.xcrow').length>1)r.remove();else r.querySelector('input').value=''},
   xcsave:()=>{const l=[...new Set([...document.querySelectorAll('.xci')].map(x=>x.value.trim()).filter(Boolean))].slice(0,60);if(!l.length)return toast('Write at least one name');w(updateDoc(D('settings','app'),{expCats:l}));toast('Expense heads saved')},

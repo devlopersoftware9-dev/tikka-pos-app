@@ -2,15 +2,21 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{db}/documents {
     function signedIn() { return request.auth != null; }
+    // Developer "clear test data" opens a 10-minute window in settings/dev. Remove after handover.
+    function wipeOpen() {
+      let p = /databases/$(db)/documents/settings/dev;
+      return exists(p) && get(p).data.get('wipeUntil', null) is timestamp && get(p).data.wipeUntil > request.time;
+    }
     // Shop data: only the signed-in shop account can read/write. Money records can never be deleted.
     match /{col}/{id} {
       allow read: if signedIn();
       allow create, update: if signedIn() && col != 'errors';
-      allow delete: if signedIn() && !(col in ['bills','exps','shifts','days','errors','settings','users']);
+      allow delete: if signedIn() && (!(col in ['bills','exps','shifts','days','errors','settings','users']) || (col in ['bills','exps','shifts','days','errors'] && wipeOpen()));
     }
     match /errors/{id} {
       allow create: if signedIn();
       allow read: if signedIn();
+      allow delete: if signedIn() && wipeOpen();
     }
   }
 }
