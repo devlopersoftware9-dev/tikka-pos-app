@@ -1,7 +1,7 @@
 :root{color-scheme:light dark;--bg:light-dark(#f3f7f6,#0b1516);--card:light-dark(#fff,#122123);--ink:light-dark(#0f2729,#e7f1f0);--mute:light-dark(#5a7072,#92aaac);--line:light-dark(#dbe6e5,#223a3c);--band:#0b4a50;--band2:#08393e;--pri:light-dark(#0e6f78,#3bb3bc);--acc:#ff6b4a;--gold:#f2b632;--blue:#3d8bd4;--soft:light-dark(#e2efee,#163235);--up:light-dark(#13804f,#4cc38a);--upb:light-dark(#e1f4ea,#143325);--dn:light-dark(#c8432a,#ff8a70);--dnb:light-dark(#fde9e4,#3a1d16);--warn:light-dark(#9a5b00,#f2c162);--warnb:light-dark(#fdf3dc,#33290f)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+body{margin:0;background-color:var(--bg);background-image:linear-gradient(color-mix(in srgb,var(--bg) 88%,transparent),color-mix(in srgb,var(--bg) 93%,transparent)),url('https://images.unsplash.com/photo-1765036741158-5a1698974257?w=2400&q=75&auto=format&fit=crop');background-size:cover;background-position:center;background-attachment:fixed;color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
 h1,h2,h3{font-family:Outfit,Inter,sans-serif;line-height:1.1;margin:0;font-weight:700}
 h2{font-size:26px;margin:24px 0 12px}h3{font-size:19px;margin-bottom:10px}
 .scroll{overflow-x:auto}
@@ -187,6 +187,9 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
 .xcrow input{flex:1;margin:0}
 .xcrow .btn{flex:none;min-width:44px}
 /* login page photo background (soft, so the cards stay in front) */
-.lgbg{min-height:100vh;min-height:100dvh;background-image:linear-gradient(color-mix(in srgb,var(--bg) 82%,transparent),color-mix(in srgb,var(--bg) 90%,transparent)),url('https://images.unsplash.com/photo-1765036741158-5a1698974257?w=2400&q=80&auto=format&fit=crop');background-size:cover;background-position:center;background-attachment:fixed}
+.lgbg{min-height:100vh;min-height:100dvh;background-color:transparent;background-image:linear-gradient(color-mix(in srgb,var(--bg) 82%,transparent),color-mix(in srgb,var(--bg) 90%,transparent)),url('https://images.unsplash.com/photo-1765036741158-5a1698974257?w=2400&q=80&auto=format&fit=crop');background-size:cover;background-position:center;background-attachment:fixed}
 .lgbg .role{box-shadow:0 10px 30px rgba(0,0,0,.12)}
 .lgbg .inst{backdrop-filter:blur(6px)}
+
+.bdchip{display:inline-block;padding:1px 8px;border-radius:999px;background:rgba(255,255,255,.16);color:#fff;font-weight:600}
+.bdchip.late{background:#f2b632;color:#1d1400}

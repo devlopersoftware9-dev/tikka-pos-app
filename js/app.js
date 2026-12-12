@@ -1,7 +1,7 @@
 import {initializeApp} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
 import {getAuth,onAuthStateChanged,signInWithEmailAndPassword,signOut} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
 import {initializeFirestore,persistentLocalCache,persistentMultipleTabManager,doc,collection,setDoc,updateDoc,addDoc,onSnapshot,query,where,orderBy,limit,getDocs,getDoc,increment,writeBatch} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
-import {firebaseConfig,APP_VERSION} from './firebase-config.js?v=7';
+import {firebaseConfig,APP_VERSION} from './firebase-config.js?v=8';
 import {PHOTOS} from './photos.js?v=1';
 
 /* ================= helpers ================= */
@@ -18,9 +18,10 @@ const dl=t=>new Date(t).toLocaleDateString('en-GB',{day:'numeric',month:'short'}
 const day0=(t,n=0)=>{const d=new Date(t);return +new Date(d.getFullYear(),d.getMonth(),d.getDate()+n)};
 const parseDay=s=>+new Date(s+'T00:00');
 // Shop day: late-night sales count in the previous date until the "day ends at" hour (default 5 AM).
-const dayEndH=()=>{const v=typeof S!=='undefined'&&S.set&&S.set.dayEnd;return v===0||v>0?Math.min(10,+v):5};
-const bNow=()=>Date.now()-dayEndH()*3600e3;
-const bk=t=>dk(t-dayEndH()*3600e3);
+// Business date: set in settings/app.bizDate. It moves to the next day only when the cashier closes the shift; the owner can change it.
+const curDay=()=>(typeof S!=='undefined'&&S.set&&/^\d{4}-\d\d-\d\d$/.test(S.set.bizDate||''))?S.set.bizDate:dk(Date.now());
+const bNow=()=>parseDay(curDay())+(Date.now()-day0(Date.now()));
+const nextDay=k=>dk(day0(parseDay(k),1));
 const ROLE={owner:'Owner / Manager',cashier:'Cashier (billing + cash)'};
 const WD=['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
 const PAL=['#0e7c86','#ff6b4a','#f2b632','#3d8bd4','#8aa3a5','#c45a9a'];
@@ -62,10 +63,10 @@ addEventListener('unhandledrejection',e=>logErr(e.reason,'promise'));
 
 /* ================= state ================= */
 const S={set:null,users:[],menu:[],bills:{},shifts:[],exps:[],reqs:[],rlog:[],days:{},dayLoaded:{}};
-let me=null,tab=null,loginU=null,pin='',today=bk(Date.now());
+let me=null,tab=null,loginU=null,pin='',today=curDay();
 let cart={},oc='All',oq='',ot='Dine-in',otab='',ocu={n:'',p:'',a:''};
-let rp='today',rf=dk(day0(bNow(),-6)),rt=bk(Date.now()),isort='q';
-let bd=bk(Date.now()),bs='all',dayBills=null,dayBillsKey='';
+let rp='today',rf=dk(day0(bNow(),-6)),rt=curDay(),isort='q';
+let bd=curDay(),bs='all',dayBills=null,dayBillsKey='';
 const unsub=[];
 const shop=()=>Object.assign({name:'My Shop',tag:'',addr:'',wa:''},(S.set&&S.set.shop)||{});
 const bills=()=>Object.values(S.bills);
@@ -78,7 +79,7 @@ const stat=(l,v,c='')=>`<div class="stat ${c}"><span>${l}</span><b>${typeof v===
 
 function startListeners(){
   stopListeners();
-  unsub.push(onSnapshot(D('settings','app'),s=>{S.set=s.exists()?s.data():null;if(S.set&&bk(Date.now())!==today){listenToday();bd=today;xt='';}rerender()},e=>logErr(e,'settings')));
+  unsub.push(onSnapshot(D('settings','app'),s=>{S.set=s.exists()?s.data():null;if(S.set&&!S.set.bizDate&&auth&&auth.currentUser)w(updateDoc(D('settings','app'),{bizDate:dk(Date.now())}),true);if(S.set&&curDay()!==today){listenToday();bd=today;rt=today;xt='';}rerender()},e=>logErr(e,'settings')));
   unsub.push(onSnapshot(C('users'),s=>{S.users=s.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(a.role==='owner'?0:1)-(b.role==='owner'?0:1));if(me)me=S.users.find(u=>u.id===me.id)||null;rerender()}));
   unsub.push(onSnapshot(C('menu'),s=>{S.menu=s.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(a.o??999)-(b.o??999)||a.name.localeCompare(b.name));rerender()}));
   unsub.push(onSnapshot(query(C('shifts'),orderBy('openAt','desc'),limit(40)),s=>{S.shifts=s.docs.map(d=>({id:d.id,...d.data()}));rerender()}));
@@ -90,13 +91,13 @@ function startListeners(){
 let todayUnsub=null,dayDocUnsub=null;
 function listenToday(){
   if(todayUnsub)todayUnsub();if(dayDocUnsub)dayDocUnsub();
-  today=bk(Date.now());
+  today=curDay();
   for(const id in S.bills)if(S.bills[id].day!==today&&S.bills[id].status!=='pending')delete S.bills[id];
   todayUnsub=onSnapshot(query(C('bills'),where('day','==',today)),s=>{s.docChanges().forEach(c=>{S.bills[c.doc.id]=billIn(c.doc)});rerender()});
   dayDocUnsub=onSnapshot(D('days',today),s=>{S.days[today]=s.exists()?s.data():null;S.dayLoaded[today]=true;if(tab==='rep')rerender()});
 }
 function stopListeners(){while(unsub.length)unsub.pop()();if(todayUnsub)todayUnsub();if(dayDocUnsub)dayDocUnsub();todayUnsub=dayDocUnsub=null}
-setInterval(()=>{if(db&&auth&&auth.currentUser&&bk(Date.now())!==today){listenToday();rerender()}},60000);
+setInterval(()=>{if(db&&auth&&auth.currentUser&&curDay()!==today){listenToday();rerender()}},60000);
 
 let rrq=false;
 function rerender(){if(rrq)return;rrq=true;requestAnimationFrame(()=>{rrq=false;
@@ -116,8 +117,8 @@ function aggOf(b,s){const it={},ct={},q=b.lines.reduce((a,l)=>a+l[3],0);
 const BQ='pos-backup-queue';
 function bkRow(type,r){
   if(type==='bill')return{type,id:r.id,data:{no:r.no,date:r.day,time:tm(r.t),type:r.type,table:r.table||'',customer:(r.cust&&r.cust.n)||'',phone:(r.cust&&r.cust.p)||'',address:(r.cust&&r.cust.a)||'',items:r.lines.map(l=>`${l[1]} x${l[3]} @${l[2]}`).join('; '),subtotal:r.sub,discount_pct:r.disc||0,total:r.total,method:r.method||'',received:r.recv||'',status:r.status,cashier:r.cashier||r.maker||'',void_reason:r.voidReason||'',lines:linesOut(r.lines)}};
-  if(type==='exp')return{type,id:r.id,data:{date:bk(r.t),time:tm(r.t),amount:r.amt,for:r.note,details:r.det||'',user:r.user}};
-  if(type==='shift')return{type,id:r.id,data:{date:bk(r.openAt),opened:tm(r.openAt),closed:r.closeAt?tm(r.closeAt):'',cashier:r.user,opening:r.open||0,cash_sales:r.cash||0,online:r.online||0,expenses:r.exp||0,expected:r.expected??'',counted:r.counted??'',difference:r.counted!=null?(r.counted-(r.expected||0)):''}};
+  if(type==='exp')return{type,id:r.id,data:{date:r.day||dk(r.t),time:tm(r.t),amount:r.amt,for:r.note,details:r.det||'',user:r.user}};
+  if(type==='shift')return{type,id:r.id,data:{date:r.day||dk(r.openAt),closed_date:r.closeDay||'',opened:tm(r.openAt),closed:r.closeAt?tm(r.closeAt):'',cashier:r.user,opening:r.open||0,cash_sales:r.cash||0,online:r.online||0,expenses:r.exp||0,expected:r.expected??'',counted:r.counted??'',difference:r.counted!=null?(r.counted-(r.expected||0)):''}};
 }
 const bkUrls=()=>((S.set&&S.set.backup&&S.set.backup.urls)||[]).filter(u=>/^https:\/\/script\.google\.com\//.test(u||''));
 function backup(type,r){const urls=bkUrls();if(!urls.length)return;const q=ls.get(BQ,[]);const row=bkRow(type,r);urls.forEach(u=>q.push({u,row}));ls.set(BQ,q.slice(-5000));flushBackup()}
@@ -147,7 +148,7 @@ function render(){
   const tabs=TABS[me.role]||[];if(!tabs.some(t=>t[0]===tab))tab=tabs[0][0];
   const pend=bills().filter(b=>b.status==='pending').length,req=S.reqs.length;
   const badge=t=>(t==='counter'&&pend)?`<span class="n">${pend}</span>`:(t==='bills'&&req)?`<span class="n">${req}</span>`:'';
-  app.innerHTML=`<header class="bar"><div class="wrap top"><div class="brand">${flame}<div><b>${esc(shop().name)}</b><small>${esc(ROLE[me.role])}</small></div></div><div class="who"><span>${esc(me.name)}</span><button class="btn g sm" data-a="logout">Switch user</button></div></div><nav class="wrap tabs">${tabs.map(t=>`<button class="tab${t[0]===tab?' on':''}" data-a="tab" data-t="${t[0]}">${t[1]}${badge(t[0])}</button>`).join('')}</nav></header><main class="wrap" id="view">${V[tab]()}<p class="foot">v${APP_VERSION}</p></main>`;
+  app.innerHTML=`<header class="bar"><div class="wrap top"><div class="brand">${flame}<div><b>${esc(shop().name)}</b><small>${esc(ROLE[me.role])} · <span class="bdchip${today!==dk(Date.now())?' late':''}" title="Business date">Date: ${dl(parseDay(today))}</span></small></div></div><div class="who"><span>${esc(me.name)}</span><button class="btn g sm" data-a="logout">Switch user</button></div></div><nav class="wrap tabs">${tabs.map(t=>`<button class="tab${t[0]===tab?' on':''}" data-a="tab" data-t="${t[0]}">${t[1]}${badge(t[0])}</button>`).join('')}</nav></header><main class="wrap" id="view">${V[tab]()}<p class="foot">v${APP_VERSION}</p></main>`;
   countUp();
   document.querySelectorAll('.periods').forEach(r=>{const o=r.querySelector('.on');if(o&&r.scrollWidth>r.clientWidth)r.scrollLeft=o.offsetLeft-r.clientWidth/2+o.offsetWidth/2});
 }
@@ -299,9 +300,9 @@ V.shifts=()=>{const sh=openShift();const l=S.shifts.filter(s=>s.closeAt);
 
 /* ---------- OWNER: EXPENSE LEDGER ---------- */
 let xf='',xt='',xh='all',xl=null,xkey='';
-const xDefault=()=>{const d=new Date(bNow());if(!xf)xf=dk(+new Date(d.getFullYear(),d.getMonth(),1));if(!xt)xt=bk(Date.now())};
+const xDefault=()=>{const d=new Date(bNow());if(!xf)xf=dk(+new Date(d.getFullYear(),d.getMonth(),1));if(!xt)xt=curDay()};
 async function loadExps(){xDefault();const k=xf+'|'+xt;xkey=k;xl=null;rerender();
-  try{const H=dayEndH()*3600e3,a=parseDay(xf)+H,b=day0(parseDay(xt),1)+H;const s=await getDocs(query(C('exps'),where('t','>=',a),where('t','<',b),orderBy('t','desc')));if(xkey===k){xl=s.docs.map(d=>({id:d.id,...d.data()}));rerender()}}
+  try{const s=await getDocs(query(C('exps'),where('day','>=',xf),where('day','<=',xt),orderBy('day','desc')));if(xkey===k){xl=s.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>a.day===b.day?b.t-a.t:(a.day<b.day?1:-1));rerender()}}
   catch(e){logErr(e,'ledger');toast('Could not load expenses')}}
 V.exps=()=>{xDefault();if(xkey!==xf+'|'+xt)loadExps();
   const all=xl||[],l=xh==='all'?all:all.filter(e=>e.note===xh),tot=l.reduce((a,e)=>a+(e.amt||0),0);
@@ -310,7 +311,7 @@ V.exps=()=>{xDefault();if(xkey!==xf+'|'+xt)loadExps();
   return `<div class="rowh"><h2>Expense ledger</h2><div class="custom" style="margin:0"><label>From<input type="date" id="xf" value="${xf}"></label><label>To<input type="date" id="xt" value="${xt}"></label><label>Head<select id="xh">${opts.map(o=>`<option value="${esc(o)}"${xh===o?' selected':''}>${o==='all'?'All heads':esc(o)}</option>`).join('')}</select></label><button class="btn" data-a="xxlsx">Download Excel</button></div></div>
   ${!xl?'<div class="card"><p class="loading">Loading...</p></div>':`<div class="stats">${stat(xh==='all'?'Total expenses':esc(xh),tot,'hi')}${stat('Entries',String(l.length))}</div>
   ${heads.length?`<div class="card" style="margin-top:16px"><h3>By head</h3><table><tbody>${heads.map(([h,v])=>`<tr><td>${esc(h)}</td><td class="n">${rs(v)}</td></tr>`).join('')}<tr><td><b>Total</b></td><td class="n"><b>${rs(all.reduce((a,e)=>a+(e.amt||0),0))}</b></td></tr></tbody></table></div>`:''}
-  <div class="card" style="margin-top:16px">${l.length?`<table class="stack"><thead><tr><th>Date</th><th>Time</th><th>Head</th><th>Details</th><th>Entered by</th><th class="n">Amount</th></tr></thead><tbody>${l.map(e=>`<tr><td data-label="Date">${dl(parseDay(bk(e.t)))}</td><td data-label="Time">${tm(e.t)}</td><td data-label="Head">${esc(e.note)}</td><td data-label="Details">${esc(e.det||'')}</td><td data-label="By">${esc(e.user||'')}</td><td class="n" data-label="Amount">${rs(e.amt)}</td></tr>`).join('')}</tbody></table>`:'<p class="muted">No expenses in these dates.</p>'}</div>`}`};
+  <div class="card" style="margin-top:16px">${l.length?`<table class="stack"><thead><tr><th>Date</th><th>Time</th><th>Head</th><th>Details</th><th>Entered by</th><th class="n">Amount</th></tr></thead><tbody>${l.map(e=>`<tr><td data-label="Date">${dl(parseDay(e.day||dk(e.t)))}</td><td data-label="Time">${tm(e.t)}</td><td data-label="Head">${esc(e.note)}</td><td data-label="Details">${esc(e.det||'')}</td><td data-label="By">${esc(e.user||'')}</td><td class="n" data-label="Amount">${rs(e.amt)}</td></tr>`).join('')}</tbody></table>`:'<p class="muted">No expenses in these dates.</p>'}</div>`}`};
 
 /* ---------- OWNER: SETTINGS ---------- */
 V.set=()=>{const sp=shop(),bk=(S.set.backup||{}),urls=bk.urls||['',''],q=ls.get(BQ,[]).length;
@@ -321,8 +322,9 @@ V.set=()=>{const sp=shop(),bk=(S.set.backup||{}),urls=bk.urls||['',''],q=ls.get(
   <p class="muted" style="margin-top:10px">Backup key (paste this into the backup script): <b>${esc(bk.key||'')}</b></p>
   <p>${q?`<span class="chip warn">${q} records waiting to upload</span>`:'<span class="ok-line">All records backed up from this device</span>'}${S.backupErr?` <small class="muted">Last error: ${esc(S.backupErr)}</small>`:''}</p>
   <div class="acts"><button class="btn" data-a="bktest">Send test</button><button class="btn" data-a="bkfull">Full backup now</button><button class="btn p" data-a="bksave">Save backup links</button></div></div>
+  <div class="card" style="margin-bottom:16px"><h3>Business date</h3><p class="muted">All bills, expenses and reports use this date. It moves to the next day automatically when the cashier closes the shift. If it changed by mistake, set the correct date here.</p><div class="custom" style="margin:0;align-items:flex-end"><label>Current business date<input type="date" id="sbd" value="${today}"></label><button class="btn p" data-a="bdset">Set date</button></div>${S.set.bizLog?`<p class="muted" style="margin-top:8px">Last change: ${dl(parseDay(S.set.bizLog.from))} → ${dl(parseDay(S.set.bizLog.to))} by ${esc(S.set.bizLog.by||'')} (${esc(S.set.bizLog.why||'')}), ${dl(S.set.bizLog.t)} ${tm(S.set.bizLog.t)}</p>`:''}</div>
   <div class="card" style="margin-bottom:16px"><h3>Expense heads</h3><p class="muted">These names show in the cashier's "For" list. Type a name in each row. Press Enter to add a new row, or ✕ to remove one.</p><div id="xcl" class="xcl">${expCats().map(xcRow).join('')}</div><div class="acts" style="justify-content:space-between"><button class="btn" data-a="xcadd">+ Add row</button><button class="btn p" data-a="xcsave">Save expense heads</button></div></div>
-  <div class="two"><div class="card"><h3>Cashier limits and tables</h3><p class="muted">The cashier cannot give discounts. Any discount needs your PIN at the time of payment.</p><label for="se">Maximum per expense entry (Rs)</label><input id="se" type="number" inputmode="numeric" value="${S.set.exp}"><label for="sde">Shop day ends at</label><select id="sde">${[0,1,2,3,4,5,6,7,8,9,10].map(h=>`<option value="${h}"${h===dayEndH()?' selected':''}>${h===0?'12 AM (midnight)':h+' AM'}</option>`).join('')}</select><small class="muted" style="display:block;margin:-4px 0 8px">Sales after midnight until this time count in the previous date. Example: 5 AM means 12 Dec runs until 13 Dec 4:59 AM.</small><label for="stb">Number of dine-in tables</label><input id="stb" type="number" inputmode="numeric" min="1" max="200" value="${nTables()}"><div class="acts"><button class="btn p" data-a="ssave">Save</button></div></div>
+  <div class="two"><div class="card"><h3>Cashier limits and tables</h3><p class="muted">The cashier cannot give discounts. Any discount needs your PIN at the time of payment.</p><label for="se">Maximum per expense entry (Rs)</label><input id="se" type="number" inputmode="numeric" value="${S.set.exp}"><label for="stb">Number of dine-in tables</label><input id="stb" type="number" inputmode="numeric" min="1" max="200" value="${nTables()}"><div class="acts"><button class="btn p" data-a="ssave">Save</button></div></div>
   <div class="card"><h3>Users and PINs</h3><table><tbody>${S.users.map(u=>`<tr><td><input data-un="${u.id}" value="${esc(u.name)}" aria-label="Name"><small class="muted">${esc(ROLE[u.role])}</small></td><td style="width:35%"><input data-pin="${u.id}" value="${esc(u.pin)}" inputmode="numeric" maxlength="4" aria-label="PIN"></td></tr>`).join('')}</tbody></table><div class="acts"><button class="btn p" data-a="psave">Save users</button></div></div></div>
   <div class="card" style="margin-top:16px"><h3>This device</h3><p class="muted">Signed in as ${esc(auth.currentUser.email)}. Sign out only if this device will no longer be used for the shop.</p>${installH()}<div class="acts"><button class="btn" data-a="devout">Sign out this device</button></div></div>`};
 
@@ -375,12 +377,12 @@ const A={
   send:d=>{if(d.v==='pay'&&!openShift())return toast('Start the shift first (Cash & shift tab)');if(ot==='Dine-in'&&!otab)return toast('Select a table number first');if(ot==='Delivery'&&!ocu.p.trim())return toast('Enter a phone number for delivery');
     const lines=Object.entries(cart).map(([id,q])=>{const m=S.menu.find(x=>x.id===id);return m?[id,m.name,m.price,q]:null}).filter(Boolean);if(!lines.length)return;const sub=lines.reduce((a,l)=>a+l[2]*l[3],0);
     const ref=doc(C('bills'));const now=Date.now();
-    const b={no:nextNo(),t:now,day:bk(now),type:ot,table:ot==='Dine-in'?+otab:'',cust:ot==='Dine-in'?null:{n:ocu.n.trim(),p:ocu.p.trim(),a:ocu.a.trim()},lines,sub,disc:0,total:sub,status:'pending',maker:me.name,method:null,recv:0,paidAt:null,cashier:null,shift:null};
+    const b={no:nextNo(),t:now,day:today,type:ot,table:ot==='Dine-in'?+otab:'',cust:ot==='Dine-in'?null:{n:ocu.n.trim(),p:ocu.p.trim(),a:ocu.a.trim()},lines,sub,disc:0,total:sub,status:'pending',maker:me.name,method:null,recv:0,paidAt:null,cashier:null,shift:null};
     S.bills[ref.id]={id:ref.id,...b};w(setDoc(ref,{...b,lines:linesOut(b.lines)}));cart={};otab='';ocu={n:'',p:'',a:''};refreshOrder();
     if(d.v==='pay'){payId=ref.id;modal(payV(ref.id));mode='pay';updPay();$('#pr').focus()}else{mode='view';modal(`<p class="note" style="margin:0 0 12px">Bill #${b.no} saved as pending. Take payment from the Pending bills tab. Kitchen ticket below.</p>`+viewV(ref.id,'kot'))}},
   view:d=>{mode='view';modal(viewV(d.id,d.k))},
   print:printReceipt,
-  startshift:()=>{const v=+$('#oc').value;if(!(v>=0))return toast('Enter opening cash');if(openShift())return toast('A shift is already open');w(addDoc(C('shifts'),{user:me.name,openAt:Date.now(),open:v,cash:0,online:0,exp:0,bills:0,closeAt:null}));toast('Shift started')},
+  startshift:()=>{const v=+$('#oc').value;if(!(v>=0))return toast('Enter opening cash');if(openShift())return toast('A shift is already open');w(addDoc(C('shifts'),{user:me.name,day:today,openAt:Date.now(),open:v,cash:0,online:0,exp:0,bills:0,closeAt:null}));toast('Shift started')},
   pay:d=>{payId=d.id;mode='pay';modal(payV(d.id));updPay();$('#pr').focus()},
   recv:d=>{const{total}=payCalc();$('#pr').value=d.v==='x'?total:d.v;updPay()},
   dopay:()=>{const{b,d,total,m,r}=payCalc();if(d>0&&$('#pp').value!==ownerPin())return toast('Discount needs the correct owner PIN');if(m==='Cash'&&r<total)return toast('Cash received is less than the total');
@@ -389,10 +391,10 @@ const A={
     w(updateDoc(D('bills',b.id),up));w(updateDoc(D('shifts',sh.id),{[m==='Cash'?'cash':'online']:increment(total),bills:increment(1)}));w(setDoc(D('days',b.day),aggOf(b,1),{merge:true}));backup('bill',b);
     payId=null;render();mode='view';modal(`<p class="note" style="margin:0 0 12px">Payment received.${m==='Cash'&&r>total?' Return '+rs(r-total)+' to the customer.':''}</p>`+viewV(b.id,'bill'))},
   addexp:()=>{const amt=+$('#ea').value;if(!(amt>0))return toast('Enter an amount');if(amt>S.set.exp&&$('#ep').value!==ownerPin())return toast(`Expenses above ${rs(S.set.exp)} need the owner PIN`);const sh=openShift();
-    const ref=doc(C('exps'));const e={t:Date.now(),amt,note:$('#en').value,det:$('#edt').value.trim(),user:me.name,shift:sh.id};w(setDoc(ref,e));w(updateDoc(D('shifts',sh.id),{exp:increment(amt)}));backup('exp',{id:ref.id,...e});toast('Expense saved')},
+    const ref=doc(C('exps'));const e={t:Date.now(),day:today,amt,note:$('#en').value,det:$('#edt').value.trim(),user:me.name,shift:sh.id};w(setDoc(ref,e));w(updateDoc(D('shifts',sh.id),{exp:increment(amt)}));backup('exp',{id:ref.id,...e});toast('Expense saved')},
   closeshift:()=>{const v=$('#cc').value;if(v==='')return toast('Enter the actual cash in the drawer');const s=shStats(openShift());const d=+v-s.expected;mode='confirm';
     modal(`<h3>Close the shift?</h3><div class="sum"><div><span>Expected</span><b>${rs(s.expected)}</b></div><div><span>Counted</span><b>${rs(+v)}</b></div><div class="big"><span>Difference</span><b class="${d===0?'diff-ok':'diff-bad'}">${d===0?'Matched':(d>0?'Over ':'Short ')+rs(Math.abs(d))}</b></div></div><p class="muted">After closing, this summary goes to the owner and cannot be changed.</p><div class="acts"><button class="btn" data-a="close">Cancel</button><button class="btn p" data-a="closeok" data-v="${+v}">Yes, close shift</button></div>`)},
-  closeok:d=>{const sh=openShift(),s=shStats(sh);const up={closeAt:Date.now(),counted:+d.v,expected:s.expected};w(updateDoc(D('shifts',sh.id),up));backup('shift',{...sh,...up});closeM();toast('Shift closed')},
+  closeok:d=>{const sh=openShift(),s=shStats(sh);const up={closeAt:Date.now(),closeDay:today,counted:+d.v,expected:s.expected};w(updateDoc(D('shifts',sh.id),up));backup('shift',{...sh,...up});const nd=nextDay(today);w(updateDoc(D('settings','app'),{bizDate:nd,bizLog:{from:today,to:nd,by:me.name,t:Date.now(),why:'shift closed'}}));closeM();toast(`Shift closed. Business date is now ${dl(parseDay(nd))}`)},
   vreq:d=>{mId=d.id;mode='vreq';modal(`<h3>Void request for bill #${bill(d.id).no}</h3><p class="muted">The bill is voided only if the owner approves.</p><label for="vr">Reason</label><textarea id="vr"></textarea><div class="acts"><button class="btn" data-a="close">Cancel</button><button class="btn p" data-a="vsend">Send request</button></div>`)},
   vsend:()=>{const r=$('#vr').value.trim();if(!r)return toast('Enter a reason');const b=bill(mId);w(setDoc(D('reqs',b.id),{billId:b.id,no:b.no,total:b.total,by:me.name,reason:r,t:Date.now(),st:'pending'}));closeM();toast('Request sent to the owner')},
   rqok:async d=>{const r=S.reqs.find(x=>x.id===d.id);if(!r)return;let b=bill(r.billId);if(!b){const s=await getDoc(D('bills',r.billId));b=s.exists()?billIn(s):null}if(!b)return toast('Bill not found');
@@ -407,13 +409,14 @@ const A={
     if(!m)w(addDoc(C('menu'),{...data,o:S.menu.length}));else{w(updateDoc(D('menu',m.id),data));if(m.price!==p)w(addDoc(C('rlog'),{t:Date.now(),name:n,from:m.price,to:p,by:me.name}))}
     closeM();toast('Menu updated')},
   shsave:()=>{const n=$('#shn').value.trim();if(!n)return toast('Enter the shop name');w(updateDoc(D('settings','app'),{shop:{name:n,tag:$('#sht').value.trim(),addr:$('#sha').value.trim(),wa:$('#shw').value.trim()}}));toast('Shop details saved')},
+  bdset:()=>{const v=$('#sbd').value;if(!/^\d{4}-\d\d-\d\d$/.test(v))return toast('Pick a date');if(v===today)return toast('This is already the business date');w(updateDoc(D('settings','app'),{bizDate:v,bizLog:{from:today,to:v,by:me.name,t:Date.now(),why:'set by owner'}}));toast(`Business date set to ${dl(parseDay(v))}`)},
   xcadd:()=>xcAddAfter(null),
   xcdel:(d,el)=>{const r=el.closest('.xcrow');if(document.querySelectorAll('.xcrow').length>1)r.remove();else r.querySelector('input').value=''},
   xcsave:()=>{const l=[...new Set([...document.querySelectorAll('.xci')].map(x=>x.value.trim()).filter(Boolean))].slice(0,60);if(!l.length)return toast('Write at least one name');w(updateDoc(D('settings','app'),{expCats:l}));toast('Expense heads saved')},
   xxlsx:async()=>{try{const l=(xl||[]).filter(e=>xh==='all'||e.note===xh);if(!l.length)return toast('Nothing to download');toast('Preparing Excel...');const X=await ensureXLSX();const wb=X.utils.book_new();
-    X.utils.book_append_sheet(wb,X.utils.json_to_sheet(l.map(e=>({date:bk(e.t),time:tm(e.t),head:e.note,details:e.det||'',entered_by:e.user||'',amount:e.amt}))),'Expenses');
+    X.utils.book_append_sheet(wb,X.utils.json_to_sheet(l.map(e=>({date:e.day||dk(e.t),time:tm(e.t),head:e.note,details:e.det||'',entered_by:e.user||'',amount:e.amt}))),'Expenses');
     X.writeFile(wb,`${shop().name.replace(/[^\w]+/g,'-')}-expenses-${xf}-to-${xt}.xlsx`)}catch(e){logErr(e,'xxlsx');toast('Excel download failed')}},
-  ssave:()=>{const e=+$('#se').value,tb=Math.round(+$('#stb').value);if(!(e>=0))return toast('Enter a valid value');if(!(tb>=1&&tb<=200))return toast('Tables must be between 1 and 200');w(updateDoc(D('settings','app'),{exp:e,tables:tb,dayEnd:+$('#sde').value}));toast('Saved')},
+  ssave:()=>{const e=+$('#se').value,tb=Math.round(+$('#stb').value);if(!(e>=0))return toast('Enter a valid value');if(!(tb>=1&&tb<=200))return toast('Tables must be between 1 and 200');w(updateDoc(D('settings','app'),{exp:e,tables:tb}));toast('Saved')},
   psave:()=>{const ps=[...document.querySelectorAll('[data-pin]')];if(ps.some(i=>!/^\d{4}$/.test(i.value)))return toast('Each PIN must be 4 digits');if(new Set(ps.map(i=>i.value)).size!==ps.length)return toast('PINs must be different');
     ps.forEach(i=>{const nm=document.querySelector(`[data-un="${i.dataset.pin}"]`).value.trim();w(updateDoc(D('users',i.dataset.pin),{pin:i.value,...(nm?{name:nm}:{})}))});toast('Users saved')},
   bksave:()=>{const u=[$('#bk1').value.trim(),$('#bk2').value.trim()];if(u.some(x=>x&&!/^https:\/\/script\.google\.com\/macros\/s\/.+\/exec$/.test(x)))return toast('Paste the full web app link ending in /exec');w(updateDoc(D('settings','app'),{'backup.urls':u}));toast('Backup links saved')},
