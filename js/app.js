@@ -1,7 +1,7 @@
 import {initializeApp} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
 import {getAuth,onAuthStateChanged,signInWithEmailAndPassword,signOut} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
 import {initializeFirestore,persistentLocalCache,persistentMultipleTabManager,doc,collection,setDoc,updateDoc,addDoc,onSnapshot,query,where,orderBy,limit,getDocs,getDoc,increment,writeBatch} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
-import {firebaseConfig,APP_VERSION} from './firebase-config.js?v=2';
+import {firebaseConfig,APP_VERSION} from './firebase-config.js?v=3';
 import {PHOTOS} from './photos.js?v=1';
 
 /* ================= helpers ================= */
@@ -152,7 +152,7 @@ const isIOS=/iphone|ipad|ipod/i.test(navigator.userAgent);
 const installH=()=>standalone()?'':instEvt?`<div class="inst"><span>Install this app on this device for one-tap opening and offline billing.</span><button class="btn p" data-a="install">Install app</button></div>`:isIOS?`<div class="inst"><span>To install on iPhone: tap the Share button in Safari, then "Add to Home Screen".</span></div>`:`<div class="inst"><span>To install: open the browser menu (⋮) and choose "Install app" or "Add to Home screen".</span></div>`;
 
 /* ---------- device login / setup ---------- */
-const deviceLoginV=()=>`<div class="wrap auth"><div class="card"><div class="brand" style="color:var(--pri)">${flame}<h2 style="margin:0">Shop sign-in</h2></div><p class="muted">Sign in once on this device with the shop account. After that, staff log in with their PIN.</p><label for="de">Shop email</label><input id="de" type="email" autocomplete="username"><label for="dp">Password</label><input id="dp" type="password" autocomplete="current-password"><div class="acts"><button class="btn p big w" data-a="devlogin">Sign in</button></div></div>${installH()}</div>`;
+const deviceLoginV=()=>`<div class="wrap auth"><div class="card"><div class="brand" style="color:var(--pri)">${flame}<h2 style="margin:0">Shop sign-in</h2></div><p class="muted">Sign in once on this device with the shop account. After that, staff log in with their PIN.</p><label for="de">Shop username or email</label><input id="de" type="text" autocomplete="username" autocapitalize="none" placeholder="e.g. admin"><label for="dp">Password</label><input id="dp" type="password" autocomplete="current-password"><div class="acts"><button class="btn p big w" data-a="devlogin">Sign in</button></div></div>${installH()}</div>`;
 const setupV=()=>`<div class="wrap auth" style="max-width:640px"><div class="card"><h2 style="margin-top:0">First-time setup</h2><p class="muted">Enter the shop details and the two users. You can change all of this later in Settings.</p>
   <div class="grid2"><div><label for="su_n">Shop name</label><input id="su_n" placeholder="e.g. Hasnain Tikka & BBQ"></div><div><label for="su_t">Tagline on bill (optional)</label><input id="su_t" placeholder="e.g. Tikka · Boti · Kabab"></div>
   <div><label for="su_on">Owner name</label><input id="su_on"></div><div><label for="su_op">Owner PIN (4 digits)</label><input id="su_op" inputmode="numeric" maxlength="4"></div>
@@ -324,7 +324,7 @@ const ownerPin=()=>(S.users.find(u=>u.role==='owner')||{}).pin;
 
 /* ---------- ACTIONS ---------- */
 const A={
-  devlogin:async()=>{const e=$('#de').value.trim(),p=$('#dp').value;if(!e||!p)return toast('Enter email and password');try{await signInWithEmailAndPassword(auth,e,p)}catch(x){toast('Sign-in failed: '+(x.code||x.message))}},
+  devlogin:async()=>{const e0=$('#de').value.trim(),e=e0.includes('@')?e0:e0.toLowerCase().replace(/\s+/g,'')+'@tikka-pos.app',p=$('#dp').value;if(!e||!p)return toast('Enter email and password');try{await signInWithEmailAndPassword(auth,e,p)}catch(x){toast('Sign-in failed: '+(x.code||x.message))}},
   devout:()=>modal(`<h3>Sign out this device?</h3><p class="muted">Staff will not be able to use this device until the shop account signs in again.</p><div class="acts"><button class="btn" data-a="close">Cancel</button><button class="btn p" data-a="devoutok">Sign out</button></div>`),
   devoutok:async()=>{closeM();me=null;stopListeners();await signOut(auth);render()},
   setup:async()=>{const v=id=>$('#'+id).value.trim();const n=v('su_n'),on=v('su_on'),op=v('su_op'),cn=v('su_cn'),cp=v('su_cp');
