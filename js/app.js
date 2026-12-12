@@ -1,7 +1,7 @@
 import {initializeApp} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
 import {getAuth,onAuthStateChanged,signInWithEmailAndPassword,signOut} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
 import {initializeFirestore,persistentLocalCache,persistentMultipleTabManager,doc,collection,setDoc,updateDoc,addDoc,onSnapshot,query,where,orderBy,limit,getDocs,getDoc,increment,writeBatch} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
-import {firebaseConfig,APP_VERSION} from './firebase-config.js?v=3';
+import {firebaseConfig,APP_VERSION} from './firebase-config.js?v=4';
 import {PHOTOS} from './photos.js?v=1';
 
 /* ================= helpers ================= */
@@ -38,6 +38,7 @@ if(configured){
   try{db=initializeFirestore(fb,{localCache:persistentLocalCache({tabManager:persistentMultipleTabManager()})})}
   catch(e){db=initializeFirestore(fb,{})}
 }
+const nTables=()=>Math.max(1,Math.min(200,+((S.set&&S.set.tables)||12)));
 const C=n=>collection(db,n),D=(n,id)=>doc(db,n,id);
 // Firestore cannot store nested arrays: bill lines are saved as objects and turned back into [id,name,rate,qty] when read.
 const linesOut=l=>l.map(x=>({id:x[0],n:x[1],p:x[2],q:x[3]}));
@@ -177,7 +178,7 @@ const cartTotal=()=>Object.entries(cart).reduce((a,[id,q])=>{const m=S.menu.find
 const cartCount=()=>Object.values(cart).reduce((a,b)=>a+b,0);
 function cartH(){const ids=Object.keys(cart).filter(id=>S.menu.some(m=>m.id===id));
   return `<div class="card"><h3>New order</h3><div class="seg">${['Dine-in','Takeaway','Delivery'].map(t=>`<button class="${ot===t?'on':''}" data-a="ot" data-v="${t}">${t}</button>`).join('')}</div>
-  ${ot==='Dine-in'?`<label>Table number</label><div class="tables">${Array.from({length:12},(_,i)=>`<button class="${+otab===i+1?'on':''}" data-a="tbl" data-v="${i+1}">${i+1}</button>`).join('')}</div>`:''}
+  ${ot==='Dine-in'?`<label>Table number</label><div class="tables">${Array.from({length:nTables()},(_,i)=>`<button class="${+otab===i+1?'on':''}" data-a="tbl" data-v="${i+1}">${i+1}</button>`).join('')}</div>`:''}
   ${ot!=='Dine-in'?`<div class="stack2" style="margin-top:10px"><input id="cn" placeholder="Customer name${ot==='Takeaway'?' (optional)':''}" value="${esc(ocu.n)}">${ot==='Delivery'?`<input id="cp" placeholder="Phone number" inputmode="tel" value="${esc(ocu.p)}"><input id="ca" placeholder="Address" value="${esc(ocu.a)}">`:''}</div>`:''}
   <div class="lines">${ids.length?ids.map(id=>{const m=S.menu.find(x=>x.id===id);return `<div class="ln"><div class="nm">${esc(m.name)}<small>${rs(m.price)} × ${cart[id]} = <b>${rs(m.price*cart[id])}</b></small></div><div class="qty"><button data-a="dec" data-id="${id}" aria-label="Decrease">−</button><span>${cart[id]}</span><button data-a="add" data-id="${id}" aria-label="Increase">+</button></div></div>`}).join(''):'<p class="muted">Tap an item from the menu. The rate fills in automatically.</p>'}</div>
   <div class="tot"><span>Total (${cartCount()} items)</span><b>${rs(cartTotal())}</b></div>
@@ -297,7 +298,7 @@ V.set=()=>{const sp=shop(),bk=(S.set.backup||{}),urls=bk.urls||['',''],q=ls.get(
   <p class="muted" style="margin-top:10px">Backup key (paste this into the backup script): <b>${esc(bk.key||'')}</b></p>
   <p>${q?`<span class="chip warn">${q} records waiting to upload</span>`:'<span class="ok-line">All records backed up from this device</span>'}${S.backupErr?` <small class="muted">Last error: ${esc(S.backupErr)}</small>`:''}</p>
   <div class="acts"><button class="btn" data-a="bktest">Send test</button><button class="btn" data-a="bkfull">Full backup now</button><button class="btn p" data-a="bksave">Save backup links</button></div></div>
-  <div class="two"><div class="card"><h3>Cashier limits</h3><p class="muted">The cashier cannot give discounts. Any discount needs your PIN at the time of payment.</p><label for="se">Maximum per expense entry (Rs)</label><input id="se" type="number" inputmode="numeric" value="${S.set.exp}"><div class="acts"><button class="btn p" data-a="ssave">Save</button></div></div>
+  <div class="two"><div class="card"><h3>Cashier limits and tables</h3><p class="muted">The cashier cannot give discounts. Any discount needs your PIN at the time of payment.</p><label for="se">Maximum per expense entry (Rs)</label><input id="se" type="number" inputmode="numeric" value="${S.set.exp}"><label for="stb">Number of dine-in tables</label><input id="stb" type="number" inputmode="numeric" min="1" max="200" value="${nTables()}"><div class="acts"><button class="btn p" data-a="ssave">Save</button></div></div>
   <div class="card"><h3>Users and PINs</h3><table><tbody>${S.users.map(u=>`<tr><td><input data-un="${u.id}" value="${esc(u.name)}" aria-label="Name"><small class="muted">${esc(ROLE[u.role])}</small></td><td style="width:35%"><input data-pin="${u.id}" value="${esc(u.pin)}" inputmode="numeric" maxlength="4" aria-label="PIN"></td></tr>`).join('')}</tbody></table><div class="acts"><button class="btn p" data-a="psave">Save users</button></div></div></div>
   <div class="card" style="margin-top:16px"><h3>This device</h3><p class="muted">Signed in as ${esc(auth.currentUser.email)}. Sign out only if this device will no longer be used for the shop.</p>${installH()}<div class="acts"><button class="btn" data-a="devout">Sign out this device</button></div></div>`};
 
@@ -382,7 +383,7 @@ const A={
     if(!m)w(addDoc(C('menu'),{...data,o:S.menu.length}));else{w(updateDoc(D('menu',m.id),data));if(m.price!==p)w(addDoc(C('rlog'),{t:Date.now(),name:n,from:m.price,to:p,by:me.name}))}
     closeM();toast('Menu updated')},
   shsave:()=>{const n=$('#shn').value.trim();if(!n)return toast('Enter the shop name');w(updateDoc(D('settings','app'),{shop:{name:n,tag:$('#sht').value.trim(),addr:$('#sha').value.trim(),wa:$('#shw').value.trim()}}));toast('Shop details saved')},
-  ssave:()=>{const e=+$('#se').value;if(!(e>=0))return toast('Enter a valid value');w(updateDoc(D('settings','app'),{exp:e}));toast('Saved')},
+  ssave:()=>{const e=+$('#se').value,tb=Math.round(+$('#stb').value);if(!(e>=0))return toast('Enter a valid value');if(!(tb>=1&&tb<=200))return toast('Tables must be between 1 and 200');w(updateDoc(D('settings','app'),{exp:e,tables:tb}));toast('Saved')},
   psave:()=>{const ps=[...document.querySelectorAll('[data-pin]')];if(ps.some(i=>!/^\d{4}$/.test(i.value)))return toast('Each PIN must be 4 digits');if(new Set(ps.map(i=>i.value)).size!==ps.length)return toast('PINs must be different');
     ps.forEach(i=>{const nm=document.querySelector(`[data-un="${i.dataset.pin}"]`).value.trim();w(updateDoc(D('users',i.dataset.pin),{pin:i.value,...(nm?{name:nm}:{})}))});toast('Users saved')},
   bksave:()=>{const u=[$('#bk1').value.trim(),$('#bk2').value.trim()];if(u.some(x=>x&&!/^https:\/\/script\.google\.com\/macros\/s\/.+\/exec$/.test(x)))return toast('Paste the full web app link ending in /exec');w(updateDoc(D('settings','app'),{'backup.urls':u}));toast('Backup links saved')},
