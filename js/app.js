@@ -1,7 +1,7 @@
 import {initializeApp} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
 import {getAuth,onAuthStateChanged,signInWithEmailAndPassword,signOut} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
 import {initializeFirestore,persistentLocalCache,persistentMultipleTabManager,doc,collection,setDoc,updateDoc,addDoc,onSnapshot,query,where,orderBy,limit,getDocs,getDoc,increment,writeBatch} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
-import {firebaseConfig,APP_VERSION} from './firebase-config.js?v=6';
+import {firebaseConfig,APP_VERSION} from './firebase-config.js?v=7';
 import {PHOTOS} from './photos.js?v=1';
 
 /* ================= helpers ================= */
@@ -17,6 +17,10 @@ const hr=h=>(h%12||12)+(h<12?' AM':' PM');
 const dl=t=>new Date(t).toLocaleDateString('en-GB',{day:'numeric',month:'short'});
 const day0=(t,n=0)=>{const d=new Date(t);return +new Date(d.getFullYear(),d.getMonth(),d.getDate()+n)};
 const parseDay=s=>+new Date(s+'T00:00');
+// Shop day: late-night sales count in the previous date until the "day ends at" hour (default 5 AM).
+const dayEndH=()=>{const v=typeof S!=='undefined'&&S.set&&S.set.dayEnd;return v===0||v>0?Math.min(10,+v):5};
+const bNow=()=>Date.now()-dayEndH()*3600e3;
+const bk=t=>dk(t-dayEndH()*3600e3);
 const ROLE={owner:'Owner / Manager',cashier:'Cashier (billing + cash)'};
 const WD=['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
 const PAL=['#0e7c86','#ff6b4a','#f2b632','#3d8bd4','#8aa3a5','#c45a9a'];
@@ -58,10 +62,10 @@ addEventListener('unhandledrejection',e=>logErr(e.reason,'promise'));
 
 /* ================= state ================= */
 const S={set:null,users:[],menu:[],bills:{},shifts:[],exps:[],reqs:[],rlog:[],days:{},dayLoaded:{}};
-let me=null,tab=null,loginU=null,pin='',today=dk(Date.now());
+let me=null,tab=null,loginU=null,pin='',today=bk(Date.now());
 let cart={},oc='All',oq='',ot='Dine-in',otab='',ocu={n:'',p:'',a:''};
-let rp='today',rf=dk(day0(Date.now(),-6)),rt=dk(Date.now()),isort='q';
-let bd=dk(Date.now()),bs='all',dayBills=null,dayBillsKey='';
+let rp='today',rf=dk(day0(bNow(),-6)),rt=bk(Date.now()),isort='q';
+let bd=bk(Date.now()),bs='all',dayBills=null,dayBillsKey='';
 const unsub=[];
 const shop=()=>Object.assign({name:'My Shop',tag:'',addr:'',wa:''},(S.set&&S.set.shop)||{});
 const bills=()=>Object.values(S.bills);
@@ -74,7 +78,7 @@ const stat=(l,v,c='')=>`<div class="stat ${c}"><span>${l}</span><b>${typeof v===
 
 function startListeners(){
   stopListeners();
-  unsub.push(onSnapshot(D('settings','app'),s=>{S.set=s.exists()?s.data():null;rerender()},e=>logErr(e,'settings')));
+  unsub.push(onSnapshot(D('settings','app'),s=>{S.set=s.exists()?s.data():null;if(S.set&&bk(Date.now())!==today){listenToday();bd=today;xt='';}rerender()},e=>logErr(e,'settings')));
   unsub.push(onSnapshot(C('users'),s=>{S.users=s.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(a.role==='owner'?0:1)-(b.role==='owner'?0:1));if(me)me=S.users.find(u=>u.id===me.id)||null;rerender()}));
   unsub.push(onSnapshot(C('menu'),s=>{S.menu=s.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(a.o??999)-(b.o??999)||a.name.localeCompare(b.name));rerender()}));
   unsub.push(onSnapshot(query(C('shifts'),orderBy('openAt','desc'),limit(40)),s=>{S.shifts=s.docs.map(d=>({id:d.id,...d.data()}));rerender()}));
@@ -86,13 +90,13 @@ function startListeners(){
 let todayUnsub=null,dayDocUnsub=null;
 function listenToday(){
   if(todayUnsub)todayUnsub();if(dayDocUnsub)dayDocUnsub();
-  today=dk(Date.now());
+  today=bk(Date.now());
   for(const id in S.bills)if(S.bills[id].day!==today&&S.bills[id].status!=='pending')delete S.bills[id];
   todayUnsub=onSnapshot(query(C('bills'),where('day','==',today)),s=>{s.docChanges().forEach(c=>{S.bills[c.doc.id]=billIn(c.doc)});rerender()});
   dayDocUnsub=onSnapshot(D('days',today),s=>{S.days[today]=s.exists()?s.data():null;S.dayLoaded[today]=true;if(tab==='rep')rerender()});
 }
 function stopListeners(){while(unsub.length)unsub.pop()();if(todayUnsub)todayUnsub();if(dayDocUnsub)dayDocUnsub();todayUnsub=dayDocUnsub=null}
-setInterval(()=>{if(db&&auth&&auth.currentUser&&dk(Date.now())!==today){listenToday();rerender()}},60000);
+setInterval(()=>{if(db&&auth&&auth.currentUser&&bk(Date.now())!==today){listenToday();rerender()}},60000);
 
 let rrq=false;
 function rerender(){if(rrq)return;rrq=true;requestAnimationFrame(()=>{rrq=false;
@@ -112,8 +116,8 @@ function aggOf(b,s){const it={},ct={},q=b.lines.reduce((a,l)=>a+l[3],0);
 const BQ='pos-backup-queue';
 function bkRow(type,r){
   if(type==='bill')return{type,id:r.id,data:{no:r.no,date:r.day,time:tm(r.t),type:r.type,table:r.table||'',customer:(r.cust&&r.cust.n)||'',phone:(r.cust&&r.cust.p)||'',address:(r.cust&&r.cust.a)||'',items:r.lines.map(l=>`${l[1]} x${l[3]} @${l[2]}`).join('; '),subtotal:r.sub,discount_pct:r.disc||0,total:r.total,method:r.method||'',received:r.recv||'',status:r.status,cashier:r.cashier||r.maker||'',void_reason:r.voidReason||'',lines:linesOut(r.lines)}};
-  if(type==='exp')return{type,id:r.id,data:{date:dk(r.t),time:tm(r.t),amount:r.amt,for:r.note,details:r.det||'',user:r.user}};
-  if(type==='shift')return{type,id:r.id,data:{date:dk(r.openAt),opened:tm(r.openAt),closed:r.closeAt?tm(r.closeAt):'',cashier:r.user,opening:r.open||0,cash_sales:r.cash||0,online:r.online||0,expenses:r.exp||0,expected:r.expected??'',counted:r.counted??'',difference:r.counted!=null?(r.counted-(r.expected||0)):''}};
+  if(type==='exp')return{type,id:r.id,data:{date:bk(r.t),time:tm(r.t),amount:r.amt,for:r.note,details:r.det||'',user:r.user}};
+  if(type==='shift')return{type,id:r.id,data:{date:bk(r.openAt),opened:tm(r.openAt),closed:r.closeAt?tm(r.closeAt):'',cashier:r.user,opening:r.open||0,cash_sales:r.cash||0,online:r.online||0,expenses:r.exp||0,expected:r.expected??'',counted:r.counted??'',difference:r.counted!=null?(r.counted-(r.expected||0)):''}};
 }
 const bkUrls=()=>((S.set&&S.set.backup&&S.set.backup.urls)||[]).filter(u=>/^https:\/\/script\.google\.com\//.test(u||''));
 function backup(type,r){const urls=bkUrls();if(!urls.length)return;const q=ls.get(BQ,[]);const row=bkRow(type,r);urls.forEach(u=>q.push({u,row}));ls.set(BQ,q.slice(-5000));flushBackup()}
@@ -207,7 +211,7 @@ V.paid=()=>{const l=bills().filter(b=>b.day===today&&(b.status==='paid'||b.statu
   return `<h2>Today's paid bills (${l.length})</h2><p class="muted">A cashier cannot edit or delete a paid bill. If there is a mistake, send a void request to the owner.</p><div class="card">${l.length?`<table class="stack"><thead><tr><th>Bill</th><th>Time</th><th>Order</th><th>Payment</th><th class="n">Total</th><th>Status</th><th></th></tr></thead><tbody>${l.map(b=>`<tr><td><b>#${b.no}</b></td><td>${tm(b.paidAt||b.t)}</td><td>${where_(b)}</td><td>${esc(b.method||'')}${b.disc?` · ${b.disc}% off`:''}</td><td class="n">${rs(b.total)}</td><td>${chip(b.status)}</td><td><button class="btn sm" data-a="view" data-id="${b.id}" data-k="bill">Bill</button> ${b.status==='paid'?(rq.has(b.id)?'<span class="chip warn">Request sent</span>':`<button class="btn sm" data-a="vreq" data-id="${b.id}">Void request</button>`):''}</td></tr>`).join('')}</tbody></table>`:'<p class="muted">No paid bills yet today.</p>'}</div>`};
 
 /* ---------- OWNER DASHBOARD (from daily summary docs) ---------- */
-function range(){const n=Date.now(),t0=day0(n);let a,b=day0(n,1);
+function range(){const n=bNow(),t0=day0(n);let a,b=day0(n,1);
   if(rp==='today')a=t0;else if(rp==='yest'){a=day0(n,-1);b=t0}else if(rp==='week')a=day0(n,-((new Date(n).getDay()+6)%7));else if(rp==='month'){const d=new Date(n);a=+new Date(d.getFullYear(),d.getMonth(),1)}else if(rp==='year')a=+new Date(new Date(n).getFullYear(),0,1);else{a=parseDay(rf);b=day0(parseDay(rt),1);if(!(b>a))b=day0(a,1)}
   return[a,b]}
 const daysIn=(a,b)=>{const o=[];for(let d=a;d<b;d=day0(d,1))o.push(dk(d));return o};
@@ -248,7 +252,7 @@ V.rep=()=>{const[a,b]=range();const len=b-a,multi=len>864e5*1.01,pa=a-len;
   const ok1=daysIn(a,b).every(k=>S.dayLoaded[k]),ok2=daysIn(pa,a).every(k=>S.dayLoaded[k]);
   const head=`<section class="rhero"><div class="periods">${Object.keys(PN).map(k=>`<button class="${rp===k?'on':''}" data-a="rp" data-v="${k}">${PN[k]}</button>`).join('')}</div>${rp==='custom'?`<div class="custom"><label>From<input type="date" id="rf" value="${rf}"></label><label>To<input type="date" id="rt" value="${rt}"></label><button class="btn" data-a="rgo">Show</button></div>`:''}`;
   if(!ok1||!ok2){ensureDays(Math.min(pa,a),b);return head+'<p class="loading">Loading report...</p></section>'}
-  const C1=aggRange(a,b);const isNow=Date.now()<b&&Date.now()>=a;const P=isNow&&!multi?aggRange(pa,a,new Date().getHours()+1):aggRange(pa,isNow?pa+(day0(Date.now(),1)-a):a);
+  const C1=aggRange(a,b);const isNow=bNow()<b&&bNow()>=a;const P=isNow&&!multi?aggRange(pa,a,new Date().getHours()+1):aggRange(pa,isNow?pa+(day0(bNow(),1)-a):a);
   const bk=buckets(C1,a,b),pbk=buckets(aggRange(pa,a),pa,a);
   const il=Object.values(C1.it).filter(i=>i.q>0).sort((x,y)=>isort==='q'?y.q-x.q:y.v-x.v);const mx=Math.max(1,...il.map(i=>isort==='q'?i.q:i.v));
   const sh=openShift(),ss=sh?shStats(sh):null;const req=S.reqs.length;
@@ -295,9 +299,9 @@ V.shifts=()=>{const sh=openShift();const l=S.shifts.filter(s=>s.closeAt);
 
 /* ---------- OWNER: EXPENSE LEDGER ---------- */
 let xf='',xt='',xh='all',xl=null,xkey='';
-const xDefault=()=>{const d=new Date();if(!xf)xf=dk(+new Date(d.getFullYear(),d.getMonth(),1));if(!xt)xt=dk(Date.now())};
+const xDefault=()=>{const d=new Date(bNow());if(!xf)xf=dk(+new Date(d.getFullYear(),d.getMonth(),1));if(!xt)xt=bk(Date.now())};
 async function loadExps(){xDefault();const k=xf+'|'+xt;xkey=k;xl=null;rerender();
-  try{const a=parseDay(xf),b=day0(parseDay(xt),1);const s=await getDocs(query(C('exps'),where('t','>=',a),where('t','<',b),orderBy('t','desc')));if(xkey===k){xl=s.docs.map(d=>({id:d.id,...d.data()}));rerender()}}
+  try{const H=dayEndH()*3600e3,a=parseDay(xf)+H,b=day0(parseDay(xt),1)+H;const s=await getDocs(query(C('exps'),where('t','>=',a),where('t','<',b),orderBy('t','desc')));if(xkey===k){xl=s.docs.map(d=>({id:d.id,...d.data()}));rerender()}}
   catch(e){logErr(e,'ledger');toast('Could not load expenses')}}
 V.exps=()=>{xDefault();if(xkey!==xf+'|'+xt)loadExps();
   const all=xl||[],l=xh==='all'?all:all.filter(e=>e.note===xh),tot=l.reduce((a,e)=>a+(e.amt||0),0);
@@ -306,7 +310,7 @@ V.exps=()=>{xDefault();if(xkey!==xf+'|'+xt)loadExps();
   return `<div class="rowh"><h2>Expense ledger</h2><div class="custom" style="margin:0"><label>From<input type="date" id="xf" value="${xf}"></label><label>To<input type="date" id="xt" value="${xt}"></label><label>Head<select id="xh">${opts.map(o=>`<option value="${esc(o)}"${xh===o?' selected':''}>${o==='all'?'All heads':esc(o)}</option>`).join('')}</select></label><button class="btn" data-a="xxlsx">Download Excel</button></div></div>
   ${!xl?'<div class="card"><p class="loading">Loading...</p></div>':`<div class="stats">${stat(xh==='all'?'Total expenses':esc(xh),tot,'hi')}${stat('Entries',String(l.length))}</div>
   ${heads.length?`<div class="card" style="margin-top:16px"><h3>By head</h3><table><tbody>${heads.map(([h,v])=>`<tr><td>${esc(h)}</td><td class="n">${rs(v)}</td></tr>`).join('')}<tr><td><b>Total</b></td><td class="n"><b>${rs(all.reduce((a,e)=>a+(e.amt||0),0))}</b></td></tr></tbody></table></div>`:''}
-  <div class="card" style="margin-top:16px">${l.length?`<table class="stack"><thead><tr><th>Date</th><th>Time</th><th>Head</th><th>Details</th><th>Entered by</th><th class="n">Amount</th></tr></thead><tbody>${l.map(e=>`<tr><td data-label="Date">${dl(e.t)}</td><td data-label="Time">${tm(e.t)}</td><td data-label="Head">${esc(e.note)}</td><td data-label="Details">${esc(e.det||'')}</td><td data-label="By">${esc(e.user||'')}</td><td class="n" data-label="Amount">${rs(e.amt)}</td></tr>`).join('')}</tbody></table>`:'<p class="muted">No expenses in these dates.</p>'}</div>`}`};
+  <div class="card" style="margin-top:16px">${l.length?`<table class="stack"><thead><tr><th>Date</th><th>Time</th><th>Head</th><th>Details</th><th>Entered by</th><th class="n">Amount</th></tr></thead><tbody>${l.map(e=>`<tr><td data-label="Date">${dl(parseDay(bk(e.t)))}</td><td data-label="Time">${tm(e.t)}</td><td data-label="Head">${esc(e.note)}</td><td data-label="Details">${esc(e.det||'')}</td><td data-label="By">${esc(e.user||'')}</td><td class="n" data-label="Amount">${rs(e.amt)}</td></tr>`).join('')}</tbody></table>`:'<p class="muted">No expenses in these dates.</p>'}</div>`}`};
 
 /* ---------- OWNER: SETTINGS ---------- */
 V.set=()=>{const sp=shop(),bk=(S.set.backup||{}),urls=bk.urls||['',''],q=ls.get(BQ,[]).length;
@@ -318,7 +322,7 @@ V.set=()=>{const sp=shop(),bk=(S.set.backup||{}),urls=bk.urls||['',''],q=ls.get(
   <p>${q?`<span class="chip warn">${q} records waiting to upload</span>`:'<span class="ok-line">All records backed up from this device</span>'}${S.backupErr?` <small class="muted">Last error: ${esc(S.backupErr)}</small>`:''}</p>
   <div class="acts"><button class="btn" data-a="bktest">Send test</button><button class="btn" data-a="bkfull">Full backup now</button><button class="btn p" data-a="bksave">Save backup links</button></div></div>
   <div class="card" style="margin-bottom:16px"><h3>Expense heads</h3><p class="muted">These names show in the cashier's "For" list. Type a name in each row. Press Enter to add a new row, or ✕ to remove one.</p><div id="xcl" class="xcl">${expCats().map(xcRow).join('')}</div><div class="acts" style="justify-content:space-between"><button class="btn" data-a="xcadd">+ Add row</button><button class="btn p" data-a="xcsave">Save expense heads</button></div></div>
-  <div class="two"><div class="card"><h3>Cashier limits and tables</h3><p class="muted">The cashier cannot give discounts. Any discount needs your PIN at the time of payment.</p><label for="se">Maximum per expense entry (Rs)</label><input id="se" type="number" inputmode="numeric" value="${S.set.exp}"><label for="stb">Number of dine-in tables</label><input id="stb" type="number" inputmode="numeric" min="1" max="200" value="${nTables()}"><div class="acts"><button class="btn p" data-a="ssave">Save</button></div></div>
+  <div class="two"><div class="card"><h3>Cashier limits and tables</h3><p class="muted">The cashier cannot give discounts. Any discount needs your PIN at the time of payment.</p><label for="se">Maximum per expense entry (Rs)</label><input id="se" type="number" inputmode="numeric" value="${S.set.exp}"><label for="sde">Shop day ends at</label><select id="sde">${[0,1,2,3,4,5,6,7,8,9,10].map(h=>`<option value="${h}"${h===dayEndH()?' selected':''}>${h===0?'12 AM (midnight)':h+' AM'}</option>`).join('')}</select><small class="muted" style="display:block;margin:-4px 0 8px">Sales after midnight until this time count in the previous date. Example: 5 AM means 12 Dec runs until 13 Dec 4:59 AM.</small><label for="stb">Number of dine-in tables</label><input id="stb" type="number" inputmode="numeric" min="1" max="200" value="${nTables()}"><div class="acts"><button class="btn p" data-a="ssave">Save</button></div></div>
   <div class="card"><h3>Users and PINs</h3><table><tbody>${S.users.map(u=>`<tr><td><input data-un="${u.id}" value="${esc(u.name)}" aria-label="Name"><small class="muted">${esc(ROLE[u.role])}</small></td><td style="width:35%"><input data-pin="${u.id}" value="${esc(u.pin)}" inputmode="numeric" maxlength="4" aria-label="PIN"></td></tr>`).join('')}</tbody></table><div class="acts"><button class="btn p" data-a="psave">Save users</button></div></div></div>
   <div class="card" style="margin-top:16px"><h3>This device</h3><p class="muted">Signed in as ${esc(auth.currentUser.email)}. Sign out only if this device will no longer be used for the shop.</p>${installH()}<div class="acts"><button class="btn" data-a="devout">Sign out this device</button></div></div>`};
 
@@ -371,7 +375,7 @@ const A={
   send:d=>{if(d.v==='pay'&&!openShift())return toast('Start the shift first (Cash & shift tab)');if(ot==='Dine-in'&&!otab)return toast('Select a table number first');if(ot==='Delivery'&&!ocu.p.trim())return toast('Enter a phone number for delivery');
     const lines=Object.entries(cart).map(([id,q])=>{const m=S.menu.find(x=>x.id===id);return m?[id,m.name,m.price,q]:null}).filter(Boolean);if(!lines.length)return;const sub=lines.reduce((a,l)=>a+l[2]*l[3],0);
     const ref=doc(C('bills'));const now=Date.now();
-    const b={no:nextNo(),t:now,day:dk(now),type:ot,table:ot==='Dine-in'?+otab:'',cust:ot==='Dine-in'?null:{n:ocu.n.trim(),p:ocu.p.trim(),a:ocu.a.trim()},lines,sub,disc:0,total:sub,status:'pending',maker:me.name,method:null,recv:0,paidAt:null,cashier:null,shift:null};
+    const b={no:nextNo(),t:now,day:bk(now),type:ot,table:ot==='Dine-in'?+otab:'',cust:ot==='Dine-in'?null:{n:ocu.n.trim(),p:ocu.p.trim(),a:ocu.a.trim()},lines,sub,disc:0,total:sub,status:'pending',maker:me.name,method:null,recv:0,paidAt:null,cashier:null,shift:null};
     S.bills[ref.id]={id:ref.id,...b};w(setDoc(ref,{...b,lines:linesOut(b.lines)}));cart={};otab='';ocu={n:'',p:'',a:''};refreshOrder();
     if(d.v==='pay'){payId=ref.id;modal(payV(ref.id));mode='pay';updPay();$('#pr').focus()}else{mode='view';modal(`<p class="note" style="margin:0 0 12px">Bill #${b.no} saved as pending. Take payment from the Pending bills tab. Kitchen ticket below.</p>`+viewV(ref.id,'kot'))}},
   view:d=>{mode='view';modal(viewV(d.id,d.k))},
@@ -407,9 +411,9 @@ const A={
   xcdel:(d,el)=>{const r=el.closest('.xcrow');if(document.querySelectorAll('.xcrow').length>1)r.remove();else r.querySelector('input').value=''},
   xcsave:()=>{const l=[...new Set([...document.querySelectorAll('.xci')].map(x=>x.value.trim()).filter(Boolean))].slice(0,60);if(!l.length)return toast('Write at least one name');w(updateDoc(D('settings','app'),{expCats:l}));toast('Expense heads saved')},
   xxlsx:async()=>{try{const l=(xl||[]).filter(e=>xh==='all'||e.note===xh);if(!l.length)return toast('Nothing to download');toast('Preparing Excel...');const X=await ensureXLSX();const wb=X.utils.book_new();
-    X.utils.book_append_sheet(wb,X.utils.json_to_sheet(l.map(e=>({date:dk(e.t),time:tm(e.t),head:e.note,details:e.det||'',entered_by:e.user||'',amount:e.amt}))),'Expenses');
+    X.utils.book_append_sheet(wb,X.utils.json_to_sheet(l.map(e=>({date:bk(e.t),time:tm(e.t),head:e.note,details:e.det||'',entered_by:e.user||'',amount:e.amt}))),'Expenses');
     X.writeFile(wb,`${shop().name.replace(/[^\w]+/g,'-')}-expenses-${xf}-to-${xt}.xlsx`)}catch(e){logErr(e,'xxlsx');toast('Excel download failed')}},
-  ssave:()=>{const e=+$('#se').value,tb=Math.round(+$('#stb').value);if(!(e>=0))return toast('Enter a valid value');if(!(tb>=1&&tb<=200))return toast('Tables must be between 1 and 200');w(updateDoc(D('settings','app'),{exp:e,tables:tb}));toast('Saved')},
+  ssave:()=>{const e=+$('#se').value,tb=Math.round(+$('#stb').value);if(!(e>=0))return toast('Enter a valid value');if(!(tb>=1&&tb<=200))return toast('Tables must be between 1 and 200');w(updateDoc(D('settings','app'),{exp:e,tables:tb,dayEnd:+$('#sde').value}));toast('Saved')},
   psave:()=>{const ps=[...document.querySelectorAll('[data-pin]')];if(ps.some(i=>!/^\d{4}$/.test(i.value)))return toast('Each PIN must be 4 digits');if(new Set(ps.map(i=>i.value)).size!==ps.length)return toast('PINs must be different');
     ps.forEach(i=>{const nm=document.querySelector(`[data-un="${i.dataset.pin}"]`).value.trim();w(updateDoc(D('users',i.dataset.pin),{pin:i.value,...(nm?{name:nm}:{})}))});toast('Users saved')},
   bksave:()=>{const u=[$('#bk1').value.trim(),$('#bk2').value.trim()];if(u.some(x=>x&&!/^https:\/\/script\.google\.com\/macros\/s\/.+\/exec$/.test(x)))return toast('Paste the full web app link ending in /exec');w(updateDoc(D('settings','app'),{'backup.urls':u}));toast('Backup links saved')},
