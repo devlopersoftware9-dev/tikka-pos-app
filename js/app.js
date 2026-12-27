@@ -2,7 +2,7 @@ import {initializeApp} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase
 import {getAuth,onAuthStateChanged,signInWithEmailAndPassword,signOut} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
 import {initializeFirestore,persistentLocalCache,persistentMultipleTabManager,doc,collection,setDoc,updateDoc,addDoc,onSnapshot,query,where,orderBy,limit,getDocs,getDoc,increment,writeBatch,Timestamp} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 import {firebaseConfig,APP_VERSION} from './firebase-config.js?v=11';
-import {PHOTOS} from './photos.js?v=1';
+import {autoPhoto,GALLERY} from './photos.js?v=2';
 
 /* ================= helpers ================= */
 const $=s=>document.querySelector(s);
@@ -254,7 +254,7 @@ function pinV(){const u=S.users.find(x=>x.id===loginU);return `<h3>${esc(u.name)
 
 /* ---------- ORDER ---------- */
 const actMenu=()=>S.menu.filter(m=>m.on!==false);
-const photo=m=>{const u=m.img||PHOTOS[m.name]||'';return u&&!/^(https?:|data:)/.test(u)?new URL(u,location.href).href:u};
+const photo=m=>{const u=m.img||autoPhoto(m.name,m.cat);return u&&!/^(https?:|data:)/.test(u)?new URL(u,location.href).href:u};
 const cats=()=>['All',...new Set(actMenu().map(m=>m.cat))].map(c=>`<button class="${c===oc?'on':''}" data-a="cat" data-c="${esc(c)}">${esc(c)}</button>`).join('');
 const gridH=()=>{const q=oq.trim().toLowerCase();const l=actMenu().filter(m=>(oc==='All'||m.cat===oc)&&(!q||m.name.toLowerCase().includes(q)));return l.length?l.map(m=>{const ph=photo(m);return `<button class="item${cart[m.id]?' in':''}${ph?' ph':''}"${ph?` style="--ph:url('${esc(ph)}')"`:''} data-a="add" data-id="${m.id}"><span>${esc(m.name)}</span><b>${rs(m.price)}</b>${cart[m.id]?`<span class="q">${cart[m.id]}</span>`:''}</button>`}).join(''):'<p class="muted">No item found.</p>'};
 const cartTotal=()=>Object.entries(cart).reduce((a,[id,q])=>{const m=S.menu.find(x=>x.id===id);return a+(m?m.price*q:0)},0);
@@ -357,8 +357,15 @@ V.menu=()=>{if(!rlogUnsub)rlogUnsub=onSnapshot(query(C('rlog'),orderBy('t','desc
   return `<div class="rowh"><h2>Menu & rate list</h2><button class="btn p" data-a="medit" data-id="">+ New item</button></div><p class="muted">A rate changed here shows up on the order screen immediately. Old bills keep the rate they were billed at.</p>
   ${cs.map(c=>`<div class="card" style="margin-top:12px"><h3>${esc(c)}</h3><table class="stack"><thead><tr><th>Item</th><th class="n">Rate</th><th>Status</th><th></th></tr></thead><tbody>${S.menu.filter(m=>m.cat===c).map(m=>`<tr><td>${esc(m.name)}</td><td class="n"><b>${rs(m.price)}</b></td><td>${m.on!==false?'<span class="chip ok">Available</span>':'<span class="chip x">Hidden</span>'}</td><td><button class="btn sm" data-a="medit" data-id="${m.id}">Edit</button></td></tr>`).join('')}</tbody></table></div>`).join('')}
   <h2>Rate change history</h2><div class="card">${S.rlog.length?`<table class="stack"><thead><tr><th>Date</th><th>Item</th><th class="n">Old</th><th class="n">New</th><th>Changed by</th></tr></thead><tbody>${S.rlog.map(r=>`<tr><td>${dl(r.t)} ${tm(r.t)}</td><td>${esc(r.name)}</td><td class="n">${rs(r.from)}</td><td class="n"><b>${rs(r.to)}</b></td><td>${esc(r.by)}</td></tr>`).join('')}</tbody></table>`:'<p class="muted">No rate changes yet.</p>'}</div>`};
+// Item photo in the edit form. mImg: '' = automatic from the name, otherwise a gallery path or an uploaded picture (small data: URL).
+let mImg='';
+const mPhoto=()=>photo({img:mImg,name:$('#mn').value.trim(),cat:$('#mc').value==='__new'?$('#mc2').value:$('#mc').value});
+function mphUpd(){const u=mPhoto(),b=$('#mph');b.style.backgroundImage=u?`url('${u}')`:'';b.textContent=u?'':'No photo';$('#mphn').textContent=mImg?(mImg.startsWith('data:')?'Your own photo':'Chosen photo'):'Automatic, from the item name';document.querySelectorAll('#mgal button').forEach(x=>x.classList.toggle('on',x.dataset.u===mImg))}
+async function readPhoto(f){const url=URL.createObjectURL(f);try{const im=new Image();im.src=url;await im.decode();const c=document.createElement('canvas');c.width=360;c.height=270;const k=Math.max(360/im.naturalWidth,270/im.naturalHeight),x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,360,270);x.imageSmoothingQuality='high';x.drawImage(im,(360-im.naturalWidth*k)/2,(270-im.naturalHeight*k)/2,im.naturalWidth*k,im.naturalHeight*k);return c.toDataURL('image/jpeg',.82)}finally{URL.revokeObjectURL(url)}}
 function meditV(id){const m=S.menu.find(x=>x.id===id)||{name:'',cat:(S.menu[0]||{}).cat||'BBQ',price:'',on:true};const cs=[...new Set(S.menu.map(x=>x.cat))];if(!cs.length)cs.push('BBQ');
-  return `<h3>${id?'Edit item':'New item'}</h3><label for="mn">Item name</label><input id="mn" value="${esc(m.name)}"><label for="mc">Category</label><select id="mc">${cs.map(c=>`<option${c===m.cat?' selected':''}>${esc(c)}</option>`).join('')}<option value="__new">+ New category</option></select><input id="mc2" placeholder="New category name" hidden style="margin-top:8px"><label for="mp">Rate (Rs)</label><input id="mp" type="number" inputmode="numeric" value="${esc(m.price)}"><label style="display:flex;gap:10px;align-items:center;color:var(--ink)"><input id="mo" type="checkbox" ${m.on!==false?'checked':''} style="width:24px;min-height:24px">Available (show on menu)</label><div class="acts"><button class="btn" data-a="close">Cancel</button><button class="btn p" data-a="msave">Save</button></div>`}
+  return `<h3>${id?'Edit item':'New item'}</h3><label for="mn">Item name</label><input id="mn" value="${esc(m.name)}"><label for="mc">Category</label><select id="mc">${cs.map(c=>`<option${c===m.cat?' selected':''}>${esc(c)}</option>`).join('')}<option value="__new">+ New category</option></select><input id="mc2" placeholder="New category name" hidden style="margin-top:8px"><label for="mp">Rate (Rs)</label><input id="mp" type="number" inputmode="numeric" value="${esc(m.price)}"><label style="display:flex;gap:10px;align-items:center;color:var(--ink)"><input id="mo" type="checkbox" ${m.on!==false?'checked':''} style="width:24px;min-height:24px">Available (show on menu)</label>
+  <div class="mphr"><div id="mph" class="mph"></div><div><b>Photo</b><small id="mphn" class="muted"></small><div class="mphb"><button class="btn sm" data-a="mpgal">Choose photo</button><button class="btn sm" data-a="mpup">Upload</button><button class="btn sm" data-a="mpauto">Automatic</button></div></div></div><input id="mpf" type="file" accept="image/*" hidden><div id="mgal" class="mgal" hidden>${GALLERY.map(u=>`<button data-a="mppick" data-u="${u}" style="background-image:url('${u}')" aria-label="${u.slice(4,-5).replace(/-/g,' ')}"></button>`).join('')}</div>
+  <div class="acts"><button class="btn" data-a="close">Cancel</button><button class="btn p" data-a="msave">Save</button></div>`}
 
 /* ---------- OWNER: BILLS ---------- */
 async function loadDayBills(){const k=bd;dayBillsKey=k;dayBills=null;rerender();try{const s=await getDocs(query(C('bills'),where('day','==',k)));if(dayBillsKey===k){dayBills=s.docs.map(billIn);rerender()}}catch(e){logErr(e,'daybills');toast('Could not load bills')}}
@@ -498,9 +505,10 @@ const A={
   ovoid:d=>{mId=d.id;const b=bill(d.id);mode='ovoid';modal(`<h3>${b.status==='paid'?'Void':'Cancel'} bill #${b.no}?</h3><label for="vr">Reason</label><textarea id="vr"></textarea><div class="acts"><button class="btn" data-a="close">Back</button><button class="btn p" data-a="ovok">Confirm</button></div>`)},
   ovok:()=>{const r=$('#vr').value.trim();if(!r)return toast('Enter a reason');const b=bill(mId);if(b.status==='paid')voidBill(b,r);else{const up={status:'cancel',voidReason:r,voidBy:me.name};Object.assign(b,up);w(updateDoc(D('bills',b.id),up))}closeM();render()},
   rp:d=>{rp=d.v;render()},rgo:()=>{rf=$('#rf').value||rf;rt=$('#rt').value||rt;render()},isort:d=>{isort=d.v;render()},
-  medit:d=>{mId=d.id;mode='medit';modal(meditV(d.id))},
+  medit:d=>{mId=d.id;mode='medit';mImg=(S.menu.find(x=>x.id===d.id)||{}).img||'';modal(meditV(d.id));mphUpd()},
+  mpgal:()=>{$('#mgal').hidden=!$('#mgal').hidden},mppick:d=>{mImg=d.u;mphUpd()},mpauto:()=>{mImg='';mphUpd()},mpup:()=>$('#mpf').click(),
   msave:()=>{const n=$('#mn').value.trim(),p=Math.round(+$('#mp').value);let c=$('#mc').value;if(c==='__new')c=$('#mc2').value.trim();if(!n||!(p>0)||!c)return toast('Enter name, category and rate');
-    const m=S.menu.find(x=>x.id===mId);const data={name:n,cat:c,price:p,on:$('#mo').checked};
+    const m=S.menu.find(x=>x.id===mId);const data={name:n,cat:c,price:p,on:$('#mo').checked,img:mImg};
     if(!m)w(addDoc(C('menu'),{...data,o:S.menu.length}));else{w(updateDoc(D('menu',m.id),data));if(m.price!==p)w(addDoc(C('rlog'),{t:Date.now(),name:n,from:m.price,to:p,by:me.name}))}
     closeM();toast('Menu updated')},
   shsave:()=>{const n=$('#shn').value.trim();if(!n)return toast('Enter the shop name');w(updateDoc(D('settings','app'),{shop:{name:n,tag:$('#sht').value.trim(),addr:$('#sha').value.trim(),wa:$('#shw').value.trim()}}));toast('Shop details saved')},
@@ -540,12 +548,13 @@ function ensureXLSX(){if(window.XLSX)return Promise.resolve(window.XLSX);if(xlsx
 
 document.addEventListener('click',e=>{if(e.target.id==='modal'){closeM();render();return}const el=e.target.closest('[data-a]');if(!el||el.disabled)return;const f=A[el.dataset.a];if(f){try{const r=f(el.dataset,el);if(r&&r.catch)r.catch(x=>logErr(x,'action:'+el.dataset.a))}catch(x){logErr(x,'action:'+el.dataset.a);toast('Something went wrong. It has been reported.')}}});
 document.addEventListener('input',e=>{const id=e.target.id;
-  if(id==='q'){oq=e.target.value;$('#grid').innerHTML=gridH()}
+  if(id==='mn'||id==='mc2')mphUpd();
+  else if(id==='q'){oq=e.target.value;$('#grid').innerHTML=gridH()}
   else if(id==='cn'||id==='cp'||id==='ca')ocu[{cn:'n',cp:'p',ca:'a'}[id]]=e.target.value;
   else if(payId&&(id==='pd'||id==='pr'||id==='pm'))updPay();
   else if(id==='cc'){const s=shStats(openShift()),v=e.target.value,box=$('#cdiff');if(v===''){box.hidden=true;return}const d=+v-s.expected;box.hidden=false;box.innerHTML=`<div class="big"><span>Difference</span><b class="${d===0?'diff-ok':'diff-bad'}">${d===0?'Matched':(d>0?'Over ':'Short ')+rs(Math.abs(d))}</b></div>`}});
 document.addEventListener('change',e=>{const id=e.target.id;
-  if(id==='pm'&&payId)updPay();else if(id==='bd'){bd=e.target.value||bd;dayBillsKey='';render()}else if(id==='bs'){bs=e.target.value;render()}else if(id==='xf'||id==='xt'){if(id==='xf')xf=e.target.value||xf;else xt=e.target.value||xt;if(xf>xt){const t=xf;xf=xt;xt=t}render()}else if(id==='xh'){xh=e.target.value;render()}else if(id==='mc'){$('#mc2').hidden=e.target.value!=='__new'}});
+  if(id==='pm'&&payId)updPay();else if(id==='bd'){bd=e.target.value||bd;dayBillsKey='';render()}else if(id==='bs'){bs=e.target.value;render()}else if(id==='xf'||id==='xt'){if(id==='xf')xf=e.target.value||xf;else xt=e.target.value||xt;if(xf>xt){const t=xf;xf=xt;xt=t}render()}else if(id==='xh'){xh=e.target.value;render()}else if(id==='mc'){$('#mc2').hidden=e.target.value!=='__new';mphUpd()}else if(id==='mpf'){const f=e.target.files[0];e.target.value='';if(f)readPhoto(f).then(u=>{if(mode!=='medit')return;mImg=u;mphUpd()}).catch(()=>toast('Could not read this picture. Try a JPG or PNG.'))}});
 document.addEventListener('keydown',e=>{if(cashierKeys(e))return;if(e.key==='Enter'&&e.target.classList&&e.target.classList.contains('xci')){e.preventDefault();xcAddAfter(e.target.closest('.xcrow'));return}if(e.key==='Escape'&&!$('#modal').hidden){closeM();render()}if(mode==='pin'&&/^\d$/.test(e.key))A.key({k:e.key});if(mode==='pin'&&e.key==='Backspace')A.key({k:'⌫'})});
 const net=()=>{$('#offline').hidden=navigator.onLine};addEventListener('online',net);addEventListener('offline',net);net();
 
