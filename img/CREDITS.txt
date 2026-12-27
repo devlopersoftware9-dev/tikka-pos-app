@@ -1,0 +1,5 @@
+Photo sources (Wikimedia Commons; see each file page for author and licence)
+special-chicken-karhai.webp: https://commons.wikimedia.org/wiki/File:Chicken_Karahi_in_Pakistan.jpg
+chicken-karhai-red.webp: https://commons.wikimedia.org/wiki/File:Spicy_Kadhai_Chicken.jpg
+chicken-karhai-white.webp: https://commons.wikimedia.org/wiki/File:Chicken_White_Karahi.JPG
+chicken-karhai-black-pepper.webp: https://commons.wikimedia.org/wiki/File:Kadai_Chicken-NCR.jpg
