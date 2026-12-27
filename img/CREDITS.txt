@@ -3,3 +3,9 @@ special-chicken-karhai.webp: https://commons.wikimedia.org/wiki/File:Chicken_Kar
 chicken-karhai-red.webp: https://commons.wikimedia.org/wiki/File:Spicy_Kadhai_Chicken.jpg
 chicken-karhai-white.webp: https://commons.wikimedia.org/wiki/File:Chicken_White_Karahi.JPG
 chicken-karhai-black-pepper.webp: https://commons.wikimedia.org/wiki/File:Kadai_Chicken-NCR.jpg
+chicken-handi.webp: https://commons.wikimedia.org/wiki/File:Chicken_Handi.JPG
+chicken-jalfrezi.webp: https://commons.wikimedia.org/wiki/File:Chicken_tikka_jalfrezi.jpg
+chicken-wings.webp: https://commons.wikimedia.org/wiki/File:Skewer_with_marinated_chicken_wings_bbq_barbeque.jpg
+green-kabab.webp: https://commons.wikimedia.org/wiki/File:Seekh_Kebabs_on_Fire.JPG
+achari-handi.webp: https://commons.wikimedia.org/wiki/File:Fennel_flavoured_chicken_curry_%281580932146%29.jpg
+lahori-karhai.webp: https://commons.wikimedia.org/wiki/File:Lahore_Tikka_House_%283%29_-_Karahi_Chicken.jpg
