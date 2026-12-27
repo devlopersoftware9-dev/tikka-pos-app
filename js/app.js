@@ -21,6 +21,7 @@ const parseDay=s=>+new Date(s+'T00:00');
 // Business date: set in settings/app.bizDate. It moves to the next day only when the cashier closes the shift; the owner can change it.
 const curDay=()=>(typeof S!=='undefined'&&S.set&&/^\d{4}-\d\d-\d\d$/.test(S.set.bizDate||''))?S.set.bizDate:dk(Date.now());
 const bNow=()=>parseDay(curDay())+(Date.now()-day0(Date.now()));
+const VER=+new URL(import.meta.url).searchParams.get('v')||0; // the ?v= number in index.html
 const nextDay=k=>dk(day0(parseDay(k),1));
 const ROLE={owner:'Owner / Manager',cashier:'Cashier (billing + cash)'};
 const WD=['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
@@ -247,7 +248,7 @@ const setupV=()=>`<div class="wrap auth" style="max-width:640px"><div class="car
 function loginV(){
   const info={owner:['Full access: billing, opening cash and shift closing','Only role that can change menu, rates and discounts','Daily, weekly, monthly, yearly sales','Item-wise report, cash and shifts','Void approvals, backups and settings'],cashier:['Makes bills: tap item, rate fills in','Takes payment now, or keeps dine-in bills pending','Cash in drawer, expenses, shift closing','Cannot change rates or give discounts']};
   return `<div class="lgbg"><section class="hero"><div class="wrap" style="grid-template-columns:minmax(0,1fr);padding-bottom:28px"><div><h1>${esc(shop().name)}</h1><p style="margin-bottom:0">Who is logging in?</p></div></div></section>
-  <main class="wrap"><div class="roles" style="margin-top:20px">${S.users.map(u=>`<button class="role" data-a="pick" data-u="${u.id}"><span class="k">${esc(ROLE[u.role]||u.role)}</span><b>${esc(u.name)}</b><ul>${(info[u.role]||[]).map(x=>`<li>${x}</li>`).join('')}</ul></button>`).join('')}</div>${installH()}${DEV?'<div class="inst" style="margin-top:12px"><span>Developer tools</span><button class="btn" data-a="devopen">Open</button></div>':''}</main></div>`;
+  <main class="wrap"><div class="roles" style="margin-top:20px">${S.users.map(u=>`<button class="role" data-a="pick" data-u="${u.id}"><span class="k">${esc(ROLE[u.role]||u.role)}</span><b>${esc(u.name)}</b><ul>${(info[u.role]||[]).map(x=>`<li>${x}</li>`).join('')}</ul></button>`).join('')}</div>${installH()}${DEV?'<div class="inst" style="margin-top:12px"><span>Developer tools</span><button class="btn" data-a="devopen">Open</button></div>':''}<div class="inst" style="margin-top:12px;font-size:14px"><span>App version ${VER}</span></div></main></div>`;
 }
 function pinV(){const u=S.users.find(x=>x.id===loginU);return `<h3>${esc(u.name)} · ${esc(ROLE[u.role])}</h3><p class="muted">Enter your 4-digit PIN.</p><div class="dots">${[0,1,2,3].map(i=>`<i class="${i<pin.length?'f':''}"></i>`).join('')}</div><div class="pinpad">${['1','2','3','4','5','6','7','8','9','C','0','⌫'].map(k=>`<button data-a="key" data-k="${k}" aria-label="${k==='⌫'?'Delete':k==='C'?'Clear':k}">${k}</button>`).join('')}</div><div class="acts"><button class="btn" data-a="close">Cancel</button></div>`}
 
@@ -549,7 +550,20 @@ document.addEventListener('keydown',e=>{if(cashierKeys(e))return;if(e.key==='Ent
 const net=()=>{$('#offline').hidden=navigator.onLine};addEventListener('online',net);addEventListener('offline',net);net();
 
 /* ---------- boot ---------- */
-if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(e=>console.warn(e));
+// The shop PC keeps the app open for days, so it looks for a new version itself and reloads when nobody is in the middle of something.
+let swReg=null,newVer=0,lastUse=Date.now();
+for(const t of['pointerdown','keydown'])addEventListener(t,()=>{lastUse=Date.now()},true);
+const typed=()=>[...document.querySelectorAll('#app input,#app textarea')].some(i=>i.type!=='checkbox'&&i.type!=='radio'&&i.value!==i.defaultValue);
+const canReload=()=>$('#modal').hidden&&!Object.keys(cart).length&&!editId&&!typed()&&(!me||Date.now()-lastUse>5*60e3);
+function reloadIfNew(){if(!newVer||!navigator.onLine||!canReload())return;
+  try{if(sessionStorage.getItem('upd')===String(newVer))return;sessionStorage.setItem('upd',newVer)}catch(e){return} // once per version, never a reload loop
+  location.reload()}
+async function checkVersion(){if(!navigator.onLine)return;
+  try{const r=await fetch('index.html',{cache:'no-store'});if(!r.ok)return;const v=+((await r.text()).match(/app\.js\?v=(\d+)/)||[])[1];
+    if(v>VER){newVer=v;if(swReg)swReg.update().catch(()=>{});reloadIfNew()}}catch(e){}}
+if('serviceWorker' in navigator&&isSecureContext)navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(r=>{swReg=r}).catch(e=>console.warn(e));
+setInterval(checkVersion,10*60e3);setInterval(reloadIfNew,30e3);
+addEventListener('online',checkVersion);document.addEventListener('visibilitychange',()=>{if(!document.hidden)checkVersion()});
 if(configured){onAuthStateChanged(auth,u=>{if(u){S.set=null;S.setChecked=false;startListeners();
   // mark settings checked after first snapshot
   const t=onSnapshot(D('settings','app'),s=>{S.setChecked=true;S.set=s.exists()?s.data():null;t();render()},e=>{logErr(e,'settings-first');toast('Could not read shop data: '+(e.code||''))});
