@@ -1,7 +1,9 @@
-:root{color-scheme:light dark;--bg:light-dark(#f3f7f6,#0b1516);--card:light-dark(#fff,#122123);--ink:light-dark(#0f2729,#e7f1f0);--mute:light-dark(#5a7072,#92aaac);--line:light-dark(#dbe6e5,#223a3c);--band:#0b4a50;--band2:#08393e;--pri:light-dark(#0e6f78,#3bb3bc);--acc:#ff6b4a;--gold:#f2b632;--blue:#3d8bd4;--soft:light-dark(#e2efee,#163235);--up:light-dark(#13804f,#4cc38a);--upb:light-dark(#e1f4ea,#143325);--dn:light-dark(#c8432a,#ff8a70);--dnb:light-dark(#fde9e4,#3a1d16);--warn:light-dark(#9a5b00,#f2c162);--warnb:light-dark(#fdf3dc,#33290f)}
-:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+/* No light-dark() or color-mix(): the shop PC runs Windows 8, where Chrome stops at version 109. */
+:root{color-scheme:light;--band:#0b4a50;--band2:#08393e;--acc:#ff6b4a;--gold:#f2b632;--blue:#3d8bd4;--bg:#f3f7f6;--bg-rgb:243,247,246;--card:#fff;--card-rgb:255,255,255;--ink:#0f2729;--mute:#5a7072;--line:#dbe6e5;--pri:#0e6f78;--pri-rgb:14,111,120;--soft:#e2efee;--up:#13804f;--upb:#e1f4ea;--dn:#c8432a;--dnb:#fde9e4;--warn:#9a5b00;--warnb:#fdf3dc;--pri2:#48a3a8}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#0b1516;--bg-rgb:11,21,22;--card:#122123;--card-rgb:18,33,35;--ink:#e7f1f0;--mute:#92aaac;--line:#223a3c;--pri:#3bb3bc;--pri-rgb:59,179,188;--soft:#163235;--up:#4cc38a;--upb:#143325;--dn:#ff8a70;--dnb:#3a1d16;--warn:#f2c162;--warnb:#33290f;--pri2:#63cbd1}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#0b1516;--bg-rgb:11,21,22;--card:#122123;--card-rgb:18,33,35;--ink:#e7f1f0;--mute:#92aaac;--line:#223a3c;--pri:#3bb3bc;--pri-rgb:59,179,188;--soft:#163235;--up:#4cc38a;--upb:#143325;--dn:#ff8a70;--dnb:#3a1d16;--warn:#f2c162;--warnb:#33290f;--pri2:#63cbd1}
 *{box-sizing:border-box;min-width:0}
-body{margin:0;background-color:var(--bg);background-image:linear-gradient(color-mix(in srgb,var(--bg) 52%,transparent),color-mix(in srgb,var(--bg) 62%,transparent)),url('https://images.unsplash.com/photo-1765036741158-5a1698974257?w=2400&q=85&auto=format&fit=crop');background-size:cover;background-position:center;background-attachment:fixed;color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+body{margin:0;background-color:var(--bg);background-image:linear-gradient(rgba(var(--bg-rgb),.52),rgba(var(--bg-rgb),.62)),url('https://images.unsplash.com/photo-1765036741158-5a1698974257?w=2400&q=85&auto=format&fit=crop');background-size:cover;background-position:center;background-attachment:fixed;color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
 h1,h2,h3{font-family:Outfit,Inter,sans-serif;line-height:1.1;margin:0;font-weight:700}
 h2{font-size:26px;margin:24px 0 12px}h3{font-size:19px;margin-bottom:10px}
 .scroll{overflow-x:auto}
@@ -128,7 +130,7 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
 .chart{display:flex;align-items:stretch;gap:4px;height:250px;padding-top:28px}
 .col{flex:1;display:grid;grid-template-rows:minmax(0,1fr) 22px;position:relative}
 .bw{position:relative}
-.bw i{position:absolute;left:0;right:0;bottom:0;background:linear-gradient(to top,var(--pri),color-mix(in srgb,var(--pri) 60%,#9ff0f0));border-radius:7px 7px 2px 2px;min-height:2px;transform-origin:bottom;animation:gy .9s cubic-bezier(.2,.8,.2,1) both;animation-delay:calc(var(--i)*25ms)}
+.bw i{position:absolute;left:0;right:0;bottom:0;background:linear-gradient(to top,var(--pri),var(--pri2));border-radius:7px 7px 2px 2px;min-height:2px;transform-origin:bottom;animation:gy .9s cubic-bezier(.2,.8,.2,1) both;animation-delay:calc(var(--i)*25ms)}
 .bw i.pk{background:linear-gradient(to top,var(--acc),#ffa184)}
 .bw em{position:absolute;bottom:calc(100% + 4px);left:50%;transform:translateX(-50%);font:700 12px Inter,sans-serif;white-space:nowrap;color:var(--acc)}
 .col span{font-size:11px;color:var(--mute);text-align:center;white-space:nowrap;padding-top:5px}
@@ -197,7 +199,7 @@ td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
 
 /* keep text that sits directly on the photo readable */
 main.wrap>h2,main.wrap>p.muted,.rowh h2,.rowh label,.foot{text-shadow:0 0 6px var(--bg),0 0 12px var(--bg)}
-.inst{background:color-mix(in srgb,var(--card) 88%,transparent)}
+.inst{background:rgba(var(--card-rgb),.88)}
 
 /* keyboard shortcut hints (desktop only) */
 .keys{display:none}
