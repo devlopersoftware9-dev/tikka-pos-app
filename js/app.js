@@ -23,7 +23,7 @@ const curDay=()=>(typeof S!=='undefined'&&S.set&&/^\d{4}-\d\d-\d\d$/.test(S.set.
 const bNow=()=>parseDay(curDay())+(Date.now()-day0(Date.now()));
 const VER=+new URL(import.meta.url).searchParams.get('v')||0; // the ?v= number in index.html
 const nextDay=k=>dk(day0(parseDay(k),1));
-const ROLE={owner:'Owner / Manager',cashier:'Cashier (billing + cash)'};
+const ROLE={owner:'Owner / Manager',cashier:'Cashier (billing + cash)',dev:'Developer (hidden)'};
 const WD=['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
 const PAL=['#0e7c86','#ff6b4a','#f2b632','#3d8bd4','#8aa3a5','#c45a9a'];
 const STARTER=[['BBQ','Chicken Tikka (Leg)',420],['BBQ','Chicken Tikka (Chest)',450],['BBQ','Chicken Boti (plate)',850],['BBQ','Malai Boti (plate)',1050],['BBQ','Achari Boti (plate)',950],['BBQ','Reshmi Kabab (plate)',900],['BBQ','Chicken Seekh Kabab (4 pc)',650],['BBQ','Beef Seekh Kabab (4 pc)',800],['BBQ','Beef Behari Boti (plate)',1200],['BBQ','Gola Kabab (plate)',900],['BBQ','Mutton Chops (4 pc)',2400],['BBQ','Fish Tikka (plate)',1400],['Rolls','Chicken Paratha Roll',380],['Rolls','Malai Boti Roll',450],['Rolls','Seekh Kabab Roll',420],['Naan','Plain Naan',40],['Naan','Roghni Naan',80],['Naan','Garlic Naan',120],['Naan','Paratha',80],['Sides','Raita',100],['Sides','Salad',100],['Sides','Imli / Podina Chutney',50],['Drinks','Soft Drink (345 ml)',120],['Drinks','Soft Drink (1.5 L)',260],['Drinks','Mineral Water (1.5 L)',120],['Drinks','Meethi Lassi',250]];
@@ -56,7 +56,8 @@ const WIPE=['bills','exps','shifts','days','reqs','errors','rlog'];
 async function devPanel(){const s=await getDoc(D('settings','dev'));const h=s.exists()&&s.data().h;
   if(!h)return modal(`<h3>Set developer code</h3><p class="muted">Only you will use this code. It is not shown to the owner or cashier.</p><label for="dv1">New developer code (6+ characters)</label><input id="dv1" type="password"><label for="dv2">Type it again</label><input id="dv2" type="password"><div class="acts"><button class="btn" data-a="close">Cancel</button><button class="btn p" data-a="devset">Save code</button></div>`);
   if(!devOk)return modal(`<h3>Developer tools</h3><label for="dv1">Developer code</label><input id="dv1" type="password"><div class="acts"><button class="btn" data-a="close">Cancel</button><button class="btn p" data-a="devin">Open</button></div>`);
-  const n=await Promise.all(WIPE.map(c=>getDocs(C(c)).then(x=>x.size).catch(()=>0)));
+  modal(`<h3>Developer tools</h3><p class="muted">Only you can open this, with your developer code. The owner and cashier never see this screen or this login.</p><div class="acts" style="flex-direction:column;align-items:stretch;gap:10px"><button class="btn p" data-a="devview">Open the shop and watch (Developer)</button><button class="btn" data-a="devwipeopen">Clear test data</button><button class="btn" data-a="close">Close</button></div>`)}
+async function devWipeModal(){const n=await Promise.all(WIPE.map(c=>getDocs(C(c)).then(x=>x.size).catch(()=>0)));
   modal(`<h3>Clear test data</h3><p class="muted">This permanently deletes all bills, expenses, shifts, daily totals, void requests, error logs and rate-change history. Shop name, menu and rates, users and PINs, and settings are kept. The business date is reset to today.</p><div class="sum">${WIPE.map((c,i)=>`<div><span>${c}</span><b>${n[i]}</b></div>`).join('')}</div><label for="dv3">Type DELETE to confirm</label><input id="dv3" autocomplete="off"><div class="acts"><button class="btn" data-a="close">Cancel</button><button class="btn dn" data-a="devwipe" style="background:#c0392b;color:#fff">Delete all test data</button></div>`)}
 async function devWipe(){toast('Deleting test data...');
   await setDoc(D('settings','dev'),{wipeUntil:Timestamp.fromMillis(Date.now()+10*60e3)},{merge:true});
@@ -150,7 +151,7 @@ const stat=(l,v,c='')=>`<div class="stat ${c}"><span>${l}</span><b>${typeof v===
 function startListeners(){
   stopListeners();
   unsub.push(onSnapshot(D('settings','app'),s=>{S.set=s.exists()?s.data():null;if(S.set&&!S.set.bizDate&&auth&&auth.currentUser)w(updateDoc(D('settings','app'),{bizDate:dk(Date.now())}),true);if(S.set&&curDay()!==today){listenToday();bd=today;rt=today;xt='';}rerender()},e=>logErr(e,'settings')));
-  unsub.push(onSnapshot(C('users'),s=>{S.users=s.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(a.role==='owner'?0:1)-(b.role==='owner'?0:1));if(me)me=S.users.find(u=>u.id===me.id)||null;rerender()}));
+  unsub.push(onSnapshot(C('users'),s=>{S.users=s.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(a.role==='owner'?0:1)-(b.role==='owner'?0:1));if(me&&me.role!=='dev')me=S.users.find(u=>u.id===me.id)||null;rerender()}));
   unsub.push(onSnapshot(C('menu'),s=>{S.menu=s.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(a.o??999)-(b.o??999)||a.name.localeCompare(b.name));rerender()}));
   unsub.push(onSnapshot(query(C('shifts'),orderBy('openAt','desc'),limit(40)),s=>{S.shifts=s.docs.map(d=>({id:d.id,...d.data()}));rerender()}));
   unsub.push(onSnapshot(query(C('exps'),orderBy('t','desc'),limit(60)),s=>{S.exps=s.docs.map(d=>({id:d.id,...d.data()}));rerender()}));
@@ -208,8 +209,9 @@ setInterval(flushBackup,60000);addEventListener('online',flushBackup);
 /* ================= render ================= */
 // The owner has every screen: the cashier's four tabs plus the owner-only ones.
 const TABS={owner:[['rep','Sales dashboard'],['order','New order'],['counter','Pending bills'],['cash','Open / close shift'],['paid','Paid bills'],['menu','Menu & rates'],['bills','All bills'],['shifts','Shift history'],['exps','Expenses'],['set','Settings']],cashier:[['order','New order'],['counter','Pending bills'],['cash','Cash & shift'],['paid','Paid bills']]};
+TABS.dev=TABS.owner; // the hidden developer sees the same screens as the owner
 const shiftTab=()=>TABS[me.role].find(t=>t[0]==='cash')[1];
-const isOwner=()=>!!me&&me.role==='owner';
+const isOwner=()=>!!me&&(me.role==='owner'||me.role==='dev');
 const V={};
 function render(){
   const app=$('#app');document.title=(S.set?shop().name:'Shop')+' POS';
@@ -516,6 +518,8 @@ const A={
   devopen:()=>devPanel(),
   devset:async()=>{const a=$('#dv1').value,b=$('#dv2').value;if(a.length<6)return toast('Use at least 6 characters');if(a!==b)return toast('The two codes do not match');await setDoc(D('settings','dev'),{h:await sha('tikka-dev:'+a)},{merge:true});devOk=true;toast('Developer code saved');devPanel()},
   devin:async()=>{const s=await getDoc(D('settings','dev'));if(s.exists()&&s.data().h===await sha('tikka-dev:'+$('#dv1').value)){devOk=true;devPanel()}else toast('Wrong developer code')},
+  devview:()=>{me={id:'__dev',name:'Developer',role:'dev'};tab=null;closeM();render();scrollTo(0,0);toast('Developer view. The shop staff cannot see this login.')},
+  devwipeopen:()=>devWipeModal(),
   devwipe:async()=>{if(!devOk)return;if($('#dv3').value.trim()!=='DELETE')return toast('Type DELETE to confirm');try{await devWipe()}catch(e){logErr(e,'devwipe');toast('Could not delete: '+(e.code||e.message))}},
   xcadd:()=>xcAddAfter(null),
   xcdel:(d,el)=>{const r=el.closest('.xcrow');if(document.querySelectorAll('.xcrow').length>1)r.remove();else r.querySelector('input').value=''},
