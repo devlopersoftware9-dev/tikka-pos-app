@@ -1,8 +1,8 @@
 // App shell cache so the app opens without internet. Data offline is handled by Firestore's own cache.
-const CACHE='tikka-pos-v21';
+const CACHE='tikka-pos-v22';
 const PICS='tikka-pos-pics'; // item and background photos, kept when a new version is installed
 const isPic=u=>/\/img\/.+\.webp$/.test(u.pathname)||u.host==='images.unsplash.com';
-const SHELL=['./','index.html','css/style.css?v=11','js/app.js?v=18','js/firebase-config.js?v=11','js/photos.js?v=2','manifest.webmanifest','icons/icon-192.png','icons/icon-512.png'];
+const SHELL=['./','index.html','css/style.css?v=11','js/app.js?v=19','js/firebase-config.js?v=11','js/photos.js?v=2','manifest.webmanifest','icons/icon-192.png','icons/icon-512.png'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(CACHE).then(c=>c.addAll(SHELL.map(u=>new Request(u,{cache:'reload'})))).then(()=>self.skipWaiting()))});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==CACHE&&k!==PICS).map(k=>caches.delete(k)))).then(()=>self.clients.claim()))});
 self.addEventListener('fetch',e=>{
